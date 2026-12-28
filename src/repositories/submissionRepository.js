@@ -18,7 +18,7 @@ class SubmissionRepository {
         return this.submissionModel.findByIdAndUpdate(
             id,
             { status, passed, total, timeMs, message },
-            { new: true, runValidators: true }
+            { returnDocument: 'after', runValidators: true }
         );
     }
 }

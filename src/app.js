@@ -1,4 +1,5 @@
 const fastifyPlugin = require('fastify-plugin');
+const plugins = require('./plugins');
 const servicePlugin = require('./services/servicePlugin');
 const repopsitoryPlugin = require('./repositories/repositoryPlugin');
 
@@ -8,6 +9,7 @@ const repopsitoryPlugin = require('./repositories/repositoryPlugin');
  * @param {*} options 
  */
 async function app(fastify, options) {
+    await fastify.register(plugins);
     await fastify.register(require('@fastify/cors'));
     await fastify.register(repopsitoryPlugin);
     await fastify.register(servicePlugin);

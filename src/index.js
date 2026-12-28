@@ -1,22 +1,24 @@
-const fastify = require('fastify')({ logger: true }); // calling the fastify constructor
+const { EVALUATION_QUEUE } = require('codedex-shared/contracts');
+const { toRequestId } = require('codedex-shared/server');
+const Fastify = require('fastify');
+
 const app = require('./app');
-const connectToDB = require('./config/dbConfig');
-const serverConfig = require('./config/serverConfig');
-const errorHandler = require('./utils/errorHandler');
+const db = require('./config/dbConfig');
+const logger = require('./config/logger');
+const { PORT } = require('./config/serverConfig');
 const evaluationWorker = require('./workers/evaluationWorker');
 
+async function start() {
+    const fastify = Fastify({ genReqId: request => toRequestId(request.headers['x-request-id']) });
+    await fastify.register(app);
+    await db.connect();
+    // Every interface: in a container, localhost can't be reached from outside
+    await fastify.listen({ port: PORT, host: '0.0.0.0' });
+    evaluationWorker(EVALUATION_QUEUE, fastify.submissionService);
+    logger.info(`Listening on port ${PORT}`);
+}
 
-fastify.register(app);
-fastify.setErrorHandler(errorHandler);
-
-fastify.listen({ port: serverConfig.PORT }, async (err) => {
-    if (err) {
-      fastify.log.error(err);
-      process.exit(1)
-    }
-    await connectToDB();
-
-
-    evaluationWorker("EvaluationQueue", fastify.submissionService);
-    console.log(`Server up at port ${serverConfig.PORT}`);
+start().catch(error => {
+    logger.error({ err: error }, 'Could not start');
+    process.exit(1);
 });

@@ -1,34 +1,35 @@
-const { fetchProblemDetails } = require('../apis/problemAdminApi');
-const { sendToUser } = require('../apis/socketApi');
-const NotFoundError = require('../errors/notFoundError');
-const SubmissionCreationError = require('../errors/submissionCreationError');
-const SubmissionProducer = require('../producers/submissionQueueProducer');
+const { BadRequestError, currentRequestId, NotFoundError } = require('codedex-shared/server');
+
+const logger = require('../config/logger');
 
 class SubmissionService {
-    constructor(submissionRepository) {
-        // inject here
+    constructor({ submissionRepository, fetchProblemDetails, addSubmissionJob, sendToUser }) {
         this.submissionRepository = submissionRepository;
+        this.fetchProblemDetails = fetchProblemDetails;
+        this.addSubmissionJob = addSubmissionJob;
+        this.sendToUser = sendToUser;
     }
 
     async addSubmission({ userId, problemId, code, language }) {
-        const problem = await fetchProblemDetails(problemId);
+        const problem = await this.fetchProblemDetails(problemId);
 
         const codeStub = problem.codeStubs.find(stub => stub.language === language);
         if(!codeStub) {
-            throw new SubmissionCreationError(`This problem does not support ${language}`);
+            throw new BadRequestError(`This problem does not support ${language}`);
         }
         if(problem.testCases.length === 0) {
-            throw new SubmissionCreationError('This problem has no test cases');
+            throw new BadRequestError('This problem has no test cases');
         }
 
         const submission = await this.submissionRepository.createSubmission({ userId, problemId, code, language });
 
-        await SubmissionProducer({
+        await this.addSubmissionJob({
             submissionId: submission.id,
             userId,
             language,
             ...addDriverCode(codeStub, code),
-            testCases: problem.testCases.map(({ input, output, isSample }) => ({ input, output, isSample }))
+            testCases: problem.testCases.map(({ input, output, isSample }) => ({ input, output, isSample })),
+            requestId: currentRequestId()
         });
 
         return toResult(submission);
@@ -55,9 +56,9 @@ class SubmissionService {
 
         // The verdict is already safe in the database, so a failed push must not fail the job
         try {
-            await sendToUser(submission.userId, toResult(submission));
+            await this.sendToUser(submission.userId, toResult(submission));
         } catch(error) {
-            console.log(`Could not push the result of ${submissionId}: ${error.message}`);
+            logger.warn({ err: error, submissionId }, 'could not push the result');
         }
     }
 }

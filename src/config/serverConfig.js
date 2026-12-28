@@ -1,13 +1,14 @@
 const dotenv = require('dotenv');
-dotenv.config();
+const { envTypes, loadEnv } = require('codedex-shared/server');
 
-module.exports = {
-    PORT: process.env.PORT || 3001,
-    ATLAS_DB_URL: process.env.ATLAS_DB_URL,
-    NODE_ENV: process.env.NODE_ENV,
-    REDIS_PORT: process.env.REDIS_PORT || "6379",
-    REDIS_HOST: process.env.REDIS_HOST || '127.0.0.1',
-    PROBLEM_ADMIN_SERVICE_URL: process.env.PROBLEM_ADMIN_SERVICE_URL || 'http://localhost:3000',
-    SOCKET_SERVICE_URL: process.env.SOCKET_SERVICE_URL || 'http://localhost:3003',
-    INTERNAL_API_KEY: process.env.INTERNAL_API_KEY
-}
+dotenv.config({ quiet: true });
+
+module.exports = loadEnv({
+    PORT: envTypes.port(3001),
+    ATLAS_DB_URL: envTypes.mongoUrl(),
+    REDIS_HOST: envTypes.text().default('127.0.0.1'),
+    REDIS_PORT: envTypes.port(6379),
+    PROBLEM_ADMIN_SERVICE_URL: envTypes.url().default('http://localhost:3000'),
+    SOCKET_SERVICE_URL: envTypes.url().default('http://localhost:3003'),
+    INTERNAL_API_KEY: envTypes.internalKey()
+});

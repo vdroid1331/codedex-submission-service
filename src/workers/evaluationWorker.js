@@ -1,16 +1,23 @@
 const { Worker } = require('bullmq');
+const { EVALUATION_JOB, evaluationJobSchema } = require('codedex-shared/contracts');
+const { withRequestId } = require('codedex-shared/server');
+
+const logger = require('../config/logger');
 const redisConnection = require('../config/redisConfig');
 
 function evaluationWorker(queue, submissionService) {
     const worker = new Worker(queue, async job => {
-        if (job.name === 'EvaluationJob') {
-            await submissionService.completeSubmission(job.data);
+        if (job.name === EVALUATION_JOB) {
+            const result = evaluationJobSchema.parse(job.data);
+            await withRequestId(result.requestId, () => submissionService.completeSubmission(result));
         }
     }, {
         connection: redisConnection
     });
 
-    worker.on('failed', (job, error) => console.log(`Evaluation job ${job?.id} failed`, error));
+    worker.on('failed', (job, error) => logger.error({ err: error, jobId: job?.id }, 'evaluation job failed'));
+    // Without a listener, losing Redis for a moment would stop the service
+    worker.on('error', error => logger.error({ err: error }, 'evaluation worker'));
 
     return worker;
 }

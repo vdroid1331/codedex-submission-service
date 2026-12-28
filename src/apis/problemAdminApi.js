@@ -1,7 +1,8 @@
+const { NotFoundError, ServiceUnavailableError } = require('codedex-shared/server');
+
 const axiosInstance = require('../config/axiosInstance');
+const logger = require('../config/logger');
 const { PROBLEM_ADMIN_SERVICE_URL } = require('../config/serverConfig');
-const NotFoundError = require('../errors/notFoundError');
-const ServiceUnavailableError = require('../errors/serviceUnavailableError');
 
 /**
  * Fetches a problem with all its test cases, including the hidden ones.
@@ -15,7 +16,7 @@ async function fetchProblemDetails(problemId) {
         if(error.response?.status === 404) {
             throw new NotFoundError('Problem', problemId);
         }
-        console.log(`Could not fetch problem ${problemId}: ${error.message}`);
+        logger.error({ err: error, problemId }, 'could not fetch the problem');
         throw new ServiceUnavailableError('problem service');
     }
 }

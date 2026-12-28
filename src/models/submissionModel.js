@@ -1,5 +1,5 @@
+const { LANGUAGES, SUBMISSION_STATUSES } = require('codedex-shared/contracts');
 const mongoose = require('mongoose');
-const { LANGUAGES, SUBMISSION_STATUSES } = require('../utils/constants');
 
 const submissionSchema = new mongoose.Schema({
     userId: {

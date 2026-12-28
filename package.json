@@ -5,7 +5,9 @@
   "main": "index.js",
   "scripts": {
     "start": "npx nodemon src/index.js",
-    "verdicts": "node scripts/verdicts.js"
+    "verdicts": "node scripts/verdicts.js",
+    "lint": "eslint .",
+    "test": "LOG_LEVEL=silent node --test \"src/**/*.test.js\""
   },
   "keywords": [],
   "author": "",
@@ -14,13 +16,24 @@
   "dependencies": {
     "@fastify/cors": "^11.1.0",
     "axios": "^1.12.2",
-    "bullmq": "^5.61.0",
+    "bullmq": "^6.9.3",
+    "codedex-shared": "https://github.com/vdroid1331/codedex-shared/releases/download/v1.0.0/codedex-shared-1.0.0.tgz",
     "dotenv": "^17.2.3",
     "fastify": "^5.6.1",
     "fastify-plugin": "^5.1.0",
     "http-status-codes": "^2.3.0",
     "ioredis": "^5.8.2",
-    "mongoose": "^8.19.2",
+    "mongoose": "^9.13.7",
     "nodemon": "^3.1.10"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "eslint": "^9.39.5",
+    "globals": "^15.15.0"
+  },
+  "overrides": {
+    "nodemon": {
+      "minimatch": "^11.0.8"
+    }
   }
 }
