@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 
-const { submissionJobSchema, submissionResultSchema } = require('codedex-shared/contracts');
+const { submissionDetailsSchema, submissionJobSchema, submissionResultSchema } = require('codedex-shared/contracts');
 
 const SubmissionService = require('./submissionService');
 
@@ -103,10 +103,11 @@ test('gives up on a submission that gets stuck again and again', async () => {
 
 test('user A cannot see a submission of user B, but a moderator can', async () => {
     const { service } = createService({
-        submissionRepository: { getSubmission: async id => id === 's1' ? { id, ...REQUEST, userId: 'B', status: 'AC' } : null }
+        submissionRepository: { getSubmission: async id => id === 's1' ? { id, ...REQUEST, userId: 'B', status: 'AC', createdAt: new Date(0) } : null }
     });
     const user = (id, ...permissions) => ({ id, permissions: ['submission:read:own', ...permissions] });
-    assert.strictEqual((await service.getResultFor(user('B'), 's1')).status, 'AC');
+    const own = submissionDetailsSchema.parse(await service.getResultFor(user('B'), 's1'));
+    assert.deepStrictEqual([own.status, own.code], ['AC', REQUEST.code]);
     assert.strictEqual((await service.getResultFor(user('M', 'submission:read:any'), 's1')).status, 'AC');
 
     const refusal = await service.getResultFor(user('A'), 's1').catch(error => error);

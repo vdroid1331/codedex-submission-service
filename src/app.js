@@ -15,6 +15,7 @@ async function app(fastify, options) {
     await fastify.register(servicePlugin);
 
     await fastify.register(require('./routes/api/apiRoutes'), {prefix: '/api'});
+    await fastify.register(require('./routes/internalRoutes'), {prefix: '/internal'});
 
 
 }

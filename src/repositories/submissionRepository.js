@@ -18,6 +18,33 @@ class SubmissionRepository {
         return this.submissionModel.findById(id);
     }
 
+    /** Newest first. Ids of MongoDB start with the time, so they work as a position in the list. */
+    async listSubmissions({ userId, problemId, status, language, before, limit }) {
+        const filter = { userId };
+        if(problemId) filter.problemId = problemId;
+        if(status) filter.status = status;
+        if(language) filter.language = language;
+        if(before) filter._id = { $lt: before };
+        return this.submissionModel.find(filter).select('-code -message').sort({ _id: -1 }).limit(limit);
+    }
+
+    /** One entry for each problem the user submitted code for. `solvedAt` is null without an accepted submission. */
+    async getProblems(userId) {
+        return this.submissionModel.aggregate([
+            { $match: { userId } },
+            { $group: { _id: '$problemId', solvedAt: { $min: { $cond: [{ $eq: ['$status', 'AC'] }, '$createdAt', null] } } } }
+        ]);
+    }
+
+    /** How many submissions there were on each day (UTC), oldest first. */
+    async countPerDay(userId, since) {
+        return this.submissionModel.aggregate([
+            { $match: { userId, createdAt: { $gte: since } } },
+            { $group: { _id: { $dateToString: { date: '$createdAt', format: '%Y-%m-%d' } }, count: { $sum: 1 } } },
+            { $sort: { _id: 1 } }
+        ]);
+    }
+
     async markRunning(id) {
         await this.submissionModel.updateOne({ _id: id, status: 'PENDING' }, { status: 'RUNNING' });
     }

@@ -72,7 +72,7 @@ class SubmissionService {
         if(!submission || !mayRead(user, submission.userId)) {
             throw new NotFoundError('Submission', submissionId);
         }
-        return toResult(submission);
+        return { ...toResult(submission), code: submission.code, createdAt: submission.createdAt.toISOString() };
     }
 
     /**
@@ -113,7 +113,7 @@ function toJob(submission, problem, program) {
     };
 }
 
-/** What the browser needs. It has the code already. */
+/** What the browser gets while it waits. It has the code already. */
 function toResult(submission) {
     const { id, problemId, language, status, passed, total, timeMs, message } = submission;
     return { submissionId: id, problemId, language, status, passed, total, timeMs, message };

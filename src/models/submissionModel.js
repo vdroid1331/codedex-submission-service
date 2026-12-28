@@ -38,5 +38,9 @@ const submissionSchema = new mongoose.Schema({
 // Finds the few submissions that are not judged yet
 submissionSchema.index({ status: 1, updatedAt: 1 });
 
+// The history of a user, newest first, for one problem or all of them
+submissionSchema.index({ userId: 1, _id: -1 });
+submissionSchema.index({ userId: 1, problemId: 1, _id: -1 });
+
 const Submission = mongoose.model('Submission', submissionSchema);
 module.exports = Submission;
