@@ -7,12 +7,10 @@ class HistoryService {
         this.submissionRepository = submissionRepository;
     }
 
-    /** One page. `next` is where the following one starts, or null. */
-    async list(userId, { limit, ...filter }) {
-        // One more than asked for shows whether there are others
-        const found = await this.submissionRepository.listSubmissions({ userId, ...filter, limit: limit + 1 });
-        const page = found.slice(0, limit);
-        return { submissions: page.map(toSummary), next: found.length > limit ? page.at(-1).id : null };
+    /** Pages start at 1. */
+    async list(userId, { page, limit, ...filter }) {
+        const { submissions, total } = await this.submissionRepository.listSubmissions({ userId, ...filter, skip: (page - 1) * limit, limit });
+        return { submissions: submissions.map(toSummary), pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } };
     }
 
     /** The ids of the problems the user has solved, and of those they only tried. */

@@ -7,23 +7,20 @@ const HistoryService = require('./historyService');
 
 const submission = id => ({ id, problemId: 'p', language: 'CPP', status: 'AC', code: 'secret', createdAt: new Date() });
 
-test('pages end where the next one starts', async () => {
+test('lists one page, without code', async () => {
     const all = ['5', '4', '3', '2', '1'].map(submission);
     const service = new HistoryService({ submissionRepository: {
-        listSubmissions: async ({ userId, before, limit }) => {
-            assert.strictEqual(userId, 'u');
-            return all.filter(({ id }) => !before || id < before).slice(0, limit);
+        listSubmissions: async ({ userId, status, skip, limit }) => {
+            assert.deepStrictEqual([userId, status], ['u', 'AC']);
+            return { submissions: all.slice(skip, skip + limit), total: all.length };
         }
     } });
-    const pages = [];
-    let before;
-    do {
-        const { submissions, next } = await service.list('u', { before, limit: 2 });
-        submissions.forEach(item => submissionSummarySchema.strict().parse(item)); // no code
-        pages.push(submissions.map(({ submissionId }) => submissionId));
-        before = next;
-    } while(before);
-    assert.deepStrictEqual(pages, [['5', '4'], ['3', '2'], ['1']]);
+    const idsOf = async page => {
+        const { submissions, pagination } = await service.list('u', { status: 'AC', page, limit: 2 });
+        assert.deepStrictEqual(pagination, { page, limit: 2, total: 5, totalPages: 3 });
+        return submissions.map(item => submissionSummarySchema.strict().parse(item).submissionId);
+    };
+    assert.deepStrictEqual([await idsOf(1), await idsOf(3), await idsOf(4)], [['5', '4'], ['1'], []]);
 });
 
 test('tells solved problems from attempted ones', async () => {
