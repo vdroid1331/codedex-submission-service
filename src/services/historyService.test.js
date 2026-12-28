@@ -30,7 +30,10 @@ test('tells solved problems from attempted ones', async () => {
         countPerDay: async () => [{ _id: '2026-01-01', count: 3 }]
     } });
     assert.deepStrictEqual(userProgressSchema.parse(await service.getProgress('u')), { solved: ['a', 'c'], attempted: ['b'] });
-    const { solved, days } = userActivitySchema.strict().parse(await service.getActivity('u'));
-    assert.deepStrictEqual(solved.map(({ problemId }) => problemId), ['c', 'a'], 'newest first');
+    const { activity, pagination } = await service.getActivity('u', { page: 1, limit: 1 });
+    const { solved, days } = userActivitySchema.strict().parse(activity);
+    assert.deepStrictEqual(solved.map(({ problemId }) => problemId), ['c'], 'newest first');
+    assert.deepStrictEqual(pagination, { page: 1, limit: 1, total: 2, totalPages: 2 });
+    assert.deepStrictEqual((await service.getActivity('u', { page: 2, limit: 1 })).activity.solved.map(({ problemId }) => problemId), ['a']);
     assert.deepStrictEqual(days, [{ date: '2026-01-01', count: 3 }]);
 });

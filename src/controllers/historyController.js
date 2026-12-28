@@ -6,7 +6,8 @@ async function listSubmissions(req, res) {
 }
 
 async function getActivity(req, res) {
-    return res.send(ok(await this.historyService.getActivity(req.params.userId)));
+    const { activity, pagination } = await this.historyService.getActivity(req.params.userId, req.query);
+    return res.send(ok(activity, { pagination }));
 }
 
 async function getProgress(req, res) {

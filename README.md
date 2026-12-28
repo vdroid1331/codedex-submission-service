@@ -9,7 +9,7 @@ All routes but `/health` and `/activity` need an access token of the [auth servi
 | `POST /api/v1/submissions` | Takes `problemId`, `language` and `code`. Answers with the submission's id, before it is judged |
 | `GET /api/v1/submissions` | The user's own, newest first, without code. `problemId`, `status` and `language` narrow the list. `page` starts at 1 and `limit` can be up to 100. The answer has a `pagination` object with `page`, `limit`, `total` and `totalPages` |
 | `GET /api/v1/submissions/:id` | The code and the status, and the verdict once there is one |
-| `GET /api/v1/activity/:userId` | For everyone: submissions per day in the last year, and the problems solved last |
+| `GET /api/v1/activity/:userId` | For everyone: submissions per day in the last year, and the solved problems, last one first, with `page` and `limit` |
 | `POST /api/v1/runs` | Takes the same, and optionally `input`. Runs the code on that input, or on the sample tests, and answers with a run id. Nothing is saved |
 | `GET /api/v1/runs/:id` | The output of a run, for 10 minutes |
 | `GET /internal/users/:id/progress` | For the problem service: which problems the user solved or tried |
