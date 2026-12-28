@@ -10,6 +10,8 @@ const getSubmissionSchema = {
     }
 };
 
+const pageSchema = require("../../../utils/pageSchema");
+
 const listSubmissionsSchema = {
     querystring: {
         type: 'object',
@@ -17,9 +19,7 @@ const listSubmissionsSchema = {
             problemId: { type: 'string', maxLength: 100 },
             status: { type: 'string', enum: SUBMISSION_STATUSES },
             language: { type: 'string', enum: LANGUAGES },
-            // `next` of the page before
-            before: { type: 'string', pattern: '^[0-9a-f]{24}$' },
-            limit: { type: 'integer', minimum: 1, maximum: 100, default: 20 }
+            ...pageSchema
         }
     }
 };

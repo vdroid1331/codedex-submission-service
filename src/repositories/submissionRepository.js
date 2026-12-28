@@ -18,14 +18,17 @@ class SubmissionRepository {
         return this.submissionModel.findById(id);
     }
 
-    /** Newest first. Ids of MongoDB start with the time, so they work as a position in the list. */
-    async listSubmissions({ userId, problemId, status, language, before, limit }) {
+    /** One page, newest first (ids of MongoDB start with the time), and how many there are in all. */
+    async listSubmissions({ userId, problemId, status, language, skip, limit }) {
         const filter = { userId };
         if(problemId) filter.problemId = problemId;
         if(status) filter.status = status;
         if(language) filter.language = language;
-        if(before) filter._id = { $lt: before };
-        return this.submissionModel.find(filter).select('-code -message').sort({ _id: -1 }).limit(limit);
+        const [submissions, total] = await Promise.all([
+            this.submissionModel.find(filter).select('-code -message').sort({ _id: -1 }).skip(skip).limit(limit),
+            this.submissionModel.countDocuments(filter)
+        ]);
+        return { submissions, total };
     }
 
     /** One entry for each problem the user submitted code for. `solvedAt` is null without an accepted submission. */

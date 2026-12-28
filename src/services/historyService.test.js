@@ -7,23 +7,20 @@ const HistoryService = require('./historyService');
 
 const submission = id => ({ id, problemId: 'p', language: 'CPP', status: 'AC', code: 'secret', createdAt: new Date() });
 
-test('pages end where the next one starts', async () => {
+test('lists one page, without code', async () => {
     const all = ['5', '4', '3', '2', '1'].map(submission);
     const service = new HistoryService({ submissionRepository: {
-        listSubmissions: async ({ userId, before, limit }) => {
-            assert.strictEqual(userId, 'u');
-            return all.filter(({ id }) => !before || id < before).slice(0, limit);
+        listSubmissions: async ({ userId, status, skip, limit }) => {
+            assert.deepStrictEqual([userId, status], ['u', 'AC']);
+            return { submissions: all.slice(skip, skip + limit), total: all.length };
         }
     } });
-    const pages = [];
-    let before;
-    do {
-        const { submissions, next } = await service.list('u', { before, limit: 2 });
-        submissions.forEach(item => submissionSummarySchema.strict().parse(item)); // no code
-        pages.push(submissions.map(({ submissionId }) => submissionId));
-        before = next;
-    } while(before);
-    assert.deepStrictEqual(pages, [['5', '4'], ['3', '2'], ['1']]);
+    const idsOf = async page => {
+        const { submissions, pagination } = await service.list('u', { status: 'AC', page, limit: 2 });
+        assert.deepStrictEqual(pagination, { page, limit: 2, total: 5, totalPages: 3 });
+        return submissions.map(item => submissionSummarySchema.strict().parse(item).submissionId);
+    };
+    assert.deepStrictEqual([await idsOf(1), await idsOf(3), await idsOf(4)], [['5', '4'], ['1'], []]);
 });
 
 test('tells solved problems from attempted ones', async () => {
@@ -33,7 +30,10 @@ test('tells solved problems from attempted ones', async () => {
         countPerDay: async () => [{ _id: '2026-01-01', count: 3 }]
     } });
     assert.deepStrictEqual(userProgressSchema.parse(await service.getProgress('u')), { solved: ['a', 'c'], attempted: ['b'] });
-    const { solved, days } = userActivitySchema.strict().parse(await service.getActivity('u'));
-    assert.deepStrictEqual(solved.map(({ problemId }) => problemId), ['c', 'a'], 'newest first');
+    const { activity, pagination } = await service.getActivity('u', { page: 1, limit: 1 });
+    const { solved, days } = userActivitySchema.strict().parse(activity);
+    assert.deepStrictEqual(solved.map(({ problemId }) => problemId), ['c'], 'newest first');
+    assert.deepStrictEqual(pagination, { page: 1, limit: 1, total: 2, totalPages: 2 });
+    assert.deepStrictEqual((await service.getActivity('u', { page: 2, limit: 1 })).activity.solved.map(({ problemId }) => problemId), ['a']);
     assert.deepStrictEqual(days, [{ date: '2026-01-01', count: 3 }]);
 });

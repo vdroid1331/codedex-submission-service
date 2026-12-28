@@ -1,12 +1,13 @@
 const ok = (data, rest) => ({ error: {}, data, success: true, message: 'Fetched successfully', ...rest });
 
 async function listSubmissions(req, res) {
-    const { submissions, next } = await this.historyService.list(req.user.id, req.query);
-    return res.send(ok(submissions, { next }));
+    const { submissions, pagination } = await this.historyService.list(req.user.id, req.query);
+    return res.send(ok(submissions, { pagination }));
 }
 
 async function getActivity(req, res) {
-    return res.send(ok(await this.historyService.getActivity(req.params.userId)));
+    const { activity, pagination } = await this.historyService.getActivity(req.params.userId, req.query);
+    return res.send(ok(activity, { pagination }));
 }
 
 async function getProgress(req, res) {
