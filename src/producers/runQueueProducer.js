@@ -14,10 +14,10 @@ async function addRunJob(payload) {
     });
 }
 
-/** Returns the state of a run and, once it is completed, its result. Returns null if there is no such run. */
+/** Returns the state and the user of a run and, once it is completed, its result. Returns null if there is no such run. */
 async function getRunJob(runId) {
     const job = await runQueue.getJob(runId);
-    return job ? { state: await job.getState(), result: job.returnvalue } : null;
+    return job ? { userId: job.data.userId, state: await job.getState(), result: job.returnvalue } : null;
 }
 
 module.exports = { addRunJob, getRunJob };

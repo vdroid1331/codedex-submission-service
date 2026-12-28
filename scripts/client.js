@@ -1,17 +1,18 @@
-// What the check scripts in this folder use to call the running services
+// What the check scripts in this folder use to call the running services. They need an access
+// token in CHECK_TOKEN. In codedex-auth-service: npm run --silent cli -- check-token
 const { isJudged } = require('codedex-shared/contracts');
 
 const { PORT, PROBLEM_ADMIN_SERVICE_URL } = require('../src/config/serverConfig');
 
 const API_URL = `http://localhost:${PORT}/api/v1`;
-const USER_ID = 'check-script';
+const AUTHORIZATION = { authorization: `Bearer ${process.env.CHECK_TOKEN}` };
 
 async function request(url, body) {
-    const response = await fetch(url, body && {
+    const response = await fetch(url, body ? {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', ...AUTHORIZATION },
         body: JSON.stringify(body)
-    });
+    } : { headers: AUTHORIZATION });
     const answer = await response.json();
     if(!response.ok) throw new Error(`${response.status} from ${url}: ${answer.message}`);
     return answer.data;
@@ -38,7 +39,7 @@ async function waitFor(path, isDone) {
 }
 
 async function submit(problemId, language, code) {
-    const { submissionId } = await request(`${API_URL}/submissions`, { userId: USER_ID, problemId, language, code });
+    const { submissionId } = await request(`${API_URL}/submissions`, { problemId, language, code });
     return submissionId;
 }
 
@@ -50,7 +51,7 @@ async function judge(problemId, language, code) {
 }
 
 async function run(problemId, language, code, input) {
-    const { runId } = await request(`${API_URL}/runs`, { userId: USER_ID, problemId, language, code, input });
+    const { runId } = await request(`${API_URL}/runs`, { problemId, language, code, input });
     return waitFor(`runs/${runId}`, ({ status }) => status !== 'PENDING');
 }
 

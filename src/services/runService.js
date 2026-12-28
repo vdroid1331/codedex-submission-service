@@ -2,6 +2,7 @@ const { randomUUID } = require('crypto');
 
 const { BadRequestError, currentRequestId, NotFoundError } = require('codedex-shared/server');
 
+const { mayRead } = require('../utils/access');
 const addDriverCode = require('../utils/driverCode');
 
 /** Runs code on the sample tests, or on an input the user wrote. Nothing is saved in the database. */
@@ -37,9 +38,9 @@ class RunService {
         return toResult(runId, 'PENDING');
     }
 
-    async getResult(runId) {
+    async getResultFor(user, runId) {
         const job = await this.getRunJob(runId);
-        if(!job) throw new NotFoundError('Run', runId);
+        if(!job || !mayRead(user, job.userId)) throw new NotFoundError('Run', runId);
         if(job.state === 'completed' && job.result) return job.result;
         if(job.state === 'failed') return toResult(runId, 'IE', 'The judge could not run this code');
         return toResult(runId, 'PENDING');

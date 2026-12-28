@@ -10,5 +10,6 @@ module.exports = loadEnv({
     REDIS_PORT: envTypes.port(6379),
     PROBLEM_ADMIN_SERVICE_URL: envTypes.url().default('http://localhost:3000'),
     SOCKET_SERVICE_URL: envTypes.url().default('http://localhost:3003'),
+    AUTH_SERVICE_URL: envTypes.url().default('http://localhost:3004'),
     INTERNAL_API_KEY: envTypes.internalKey()
 });

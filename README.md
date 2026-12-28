@@ -2,9 +2,11 @@
 
 Accepts submissions, sends them to the evaluator through `SubmissionQueue`, and saves the verdicts that come back through `EvaluationQueue`. [codedex-infra](https://github.com/vdroid1331/codedex-infra) explains how to run it with the other services.
 
+All routes but `/health` need an access token of the [auth service](https://github.com/vdroid1331/codedex-auth-service) in `Authorization: Bearer …`. It decides who the user is. Submissions and runs of others look as if they didn't exist, unless the user has `submission:read:any`.
+
 | Route | What it does |
 |---|---|
-| `POST /api/v1/submissions` | Takes `userId`, `problemId`, `language` and `code`. Answers with the submission's id, before it is judged |
+| `POST /api/v1/submissions` | Takes `problemId`, `language` and `code`. Answers with the submission's id, before it is judged |
 | `GET /api/v1/submissions/:id` | The status, and the verdict once there is one |
 | `POST /api/v1/runs` | Takes the same, and optionally `input`. Runs the code on that input, or on the sample tests, and answers with a run id. Nothing is saved |
 | `GET /api/v1/runs/:id` | The output of a run, for 10 minutes |
@@ -20,7 +22,7 @@ You need Node.js 24, MongoDB and Redis.
 
 Fill in `INTERNAL_API_KEY` in `.env` first, with the same value as in the other services.
 
-`npm test` and `npm run lint` check the code. These need all services running, and the sample problems:
+`npm test` and `npm run lint` check the code. These need all services running, the sample problems, and an access token in `CHECK_TOKEN`: `npm run --silent cli -- check-token` in the auth service prints one.
 
 | Command | What it checks |
 |---|---|

@@ -8,8 +8,8 @@ const getSubmissionSchema = {
 };
 
 async function submissionRoutes(fastify, options) {
-    fastify.post('/', createSubmission);
-    fastify.get('/:id', { schema: getSubmissionSchema }, getSubmission);
+    fastify.post('/', { preHandler: fastify.allow('submission:create') }, createSubmission);
+    fastify.get('/:id', { schema: getSubmissionSchema, preHandler: fastify.allow('submission:read:own') }, getSubmission);
 }
 
 module.exports = submissionRoutes;

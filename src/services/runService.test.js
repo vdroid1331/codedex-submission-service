@@ -13,6 +13,8 @@ const PROBLEM = {
 };
 const REQUEST = { userId: 'user', problemId: 'problem', code: 'x', language: 'PYTHON' };
 
+const OWNER = { id: 'user', permissions: ['submission:read:own'] };
+
 function createService(overrides = {}) {
     const jobs = [];
     const service = new RunService({
@@ -45,9 +47,14 @@ test('refuses what it cannot run', async () => {
 });
 
 test('reads the result from the queue', async () => {
-    const status = async job => (await createService({ getRunJob: async () => job }).service.getResult('r')).status;
+    const status = async job => (await createService({ getRunJob: async () => job && { userId: 'user', ...job } }).service.getResultFor(OWNER, 'r')).status;
     assert.strictEqual(await status({ state: 'active' }), 'PENDING');
     assert.strictEqual(await status({ state: 'failed' }), 'IE');
     assert.strictEqual(await status({ state: 'completed', result: { runId: 'r', status: 'DONE' } }), 'DONE');
     await assert.rejects(status(null), { statusCode: 404 });
+});
+
+test('nobody else can see a run', async () => {
+    const { service } = createService({ getRunJob: async () => ({ userId: 'user', state: 'active' }) });
+    await assert.rejects(service.getResultFor({ ...OWNER, id: 'other' }, 'r'), { statusCode: 404 });
 });

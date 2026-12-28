@@ -1,6 +1,6 @@
 const { NotFoundError, ServiceUnavailableError } = require('codedex-shared/server');
 
-const axiosInstance = require('../config/axiosInstance');
+const { problemClient } = require('../config/axiosInstance');
 const logger = require('../config/logger');
 const { PROBLEM_ADMIN_SERVICE_URL } = require('../config/serverConfig');
 
@@ -11,7 +11,7 @@ const { PROBLEM_ADMIN_SERVICE_URL } = require('../config/serverConfig');
 async function fetchProblemDetails(problemId) {
     try {
         const uri = `${PROBLEM_ADMIN_SERVICE_URL}/internal/problems/${encodeURIComponent(problemId)}`;
-        const response = await axiosInstance.get(uri);
+        const response = await problemClient.get(uri);
         return response.data.data;
     } catch(error) {
         if(error.response?.status === 404) {

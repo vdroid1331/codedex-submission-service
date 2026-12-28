@@ -2,6 +2,7 @@ const { isJudged } = require('codedex-shared/contracts');
 const { BadRequestError, currentRequestId, NotFoundError } = require('codedex-shared/server');
 
 const logger = require('../config/logger');
+const { mayRead } = require('../utils/access');
 const addDriverCode = require('../utils/driverCode');
 
 const STUCK_AFTER_MS = 2 * 60 * 1000;
@@ -66,9 +67,9 @@ class SubmissionService {
         }
     }
 
-    async getResult(submissionId) {
+    async getResultFor(user, submissionId) {
         const submission = await this.submissionRepository.getSubmission(submissionId);
-        if(!submission) {
+        if(!submission || !mayRead(user, submission.userId)) {
             throw new NotFoundError('Submission', submissionId);
         }
         return toResult(submission);
@@ -83,7 +84,9 @@ class SubmissionService {
             status: verdict, passed, total, timeMs, message
         });
         if(!submission) {
-            const { status } = await this.getResult(submissionId); // throws if there is no such submission
+            const existing = await this.submissionRepository.getSubmission(submissionId);
+            if(!existing) throw new NotFoundError('Submission', submissionId);
+            const { status } = existing;
             if(!isJudged(status)) throw new Error(`Could not save the verdict of ${submissionId}`);
             logger.info({ submissionId, status, ignored: verdict }, 'already judged');
             return;
@@ -110,7 +113,7 @@ function toJob(submission, problem, program) {
     };
 }
 
-// There is no login yet, so results leave out the code and the user
+/** What the browser needs. It has the code already. */
 function toResult(submission) {
     const { id, problemId, language, status, passed, total, timeMs, message } = submission;
     return { submissionId: id, problemId, language, status, passed, total, timeMs, message };

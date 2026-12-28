@@ -8,8 +8,8 @@ const getRunSchema = {
 };
 
 async function runRoutes(fastify, options) {
-    fastify.post('/', createRun);
-    fastify.get('/:id', { schema: getRunSchema }, getRun);
+    fastify.post('/', { preHandler: fastify.allow('submission:create') }, createRun);
+    fastify.get('/:id', { schema: getRunSchema, preHandler: fastify.allow('submission:read:own') }, getRun);
 }
 
 module.exports = runRoutes;

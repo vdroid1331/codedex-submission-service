@@ -100,3 +100,16 @@ test('gives up on a submission that gets stuck again and again', async () => {
     assert.strictEqual(calls.jobs.length, 0);
     assert.strictEqual(calls.pushed[0][1].status, 'IE');
 });
+
+test('user A cannot see a submission of user B, but a moderator can', async () => {
+    const { service } = createService({
+        submissionRepository: { getSubmission: async id => id === 's1' ? { id, ...REQUEST, userId: 'B', status: 'AC' } : null }
+    });
+    const user = (id, ...permissions) => ({ id, permissions: ['submission:read:own', ...permissions] });
+    assert.strictEqual((await service.getResultFor(user('B'), 's1')).status, 'AC');
+    assert.strictEqual((await service.getResultFor(user('M', 'submission:read:any'), 's1')).status, 'AC');
+
+    const refusal = await service.getResultFor(user('A'), 's1').catch(error => error);
+    const missing = await service.getResultFor(user('A'), 's2').catch(error => error);
+    assert.deepStrictEqual([refusal.statusCode, refusal.name], [404, missing.name], 'it looks the same as one that does not exist');
+});
