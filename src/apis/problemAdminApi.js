@@ -5,7 +5,8 @@ const logger = require('../config/logger');
 const { PROBLEM_ADMIN_SERVICE_URL } = require('../config/serverConfig');
 
 /**
- * Fetches a problem with all its test cases, including the hidden ones.
+ * Fetches what is needed to queue code for a problem: the driver code, the sample tests, the
+ * checker, the limits and the version of the tests. The evaluator gets the hidden tests itself.
  */
 async function fetchProblemDetails(problemId) {
     try {

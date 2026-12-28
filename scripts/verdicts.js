@@ -1,8 +1,7 @@
 // Submits programs with a known verdict through the public API and checks what
 // gets saved. All services have to be running, and the sample problem seeded.
-const { PORT, PROBLEM_ADMIN_SERVICE_URL } = require('../src/config/serverConfig');
+const { findProblem, judge } = require('./client');
 
-const SUBMISSIONS_URL = `http://localhost:${PORT}/api/v1/submissions`;
 const PROBLEM_TITLE = 'Maximum Subarray';
 
 const cpp = (body) => `class Solution {\npublic:\n    int maxSubArray(vector<int>& nums) {\n${body}\n    }\n};`;
@@ -48,42 +47,15 @@ const cases = [
     ['fork bomb', 'PYTHON', 'TLE', python('import os\nwhile True:\n    try: os.fork()\n    except OSError: pass')],
     ['is not root', 'PYTHON', 'AC', python(`import os\nassert os.getuid() != 0\n${kadanePython}`)],
     // Passes only if every connection attempt fails
-    ['has no network', 'PYTHON', 'AC', python(`import socket\ntry:\n    socket.create_connection(("1.1.1.1", 53), timeout=1)\nexcept OSError: pass\nelse: raise Exception("connected")\n${kadanePython}`)]
+    ['has no network', 'PYTHON', 'AC', python(`import socket\ntry:\n    socket.create_connection(("1.1.1.1", 53), timeout=1)\nexcept OSError: pass\nelse: raise Exception("connected")\n${kadanePython}`)],
+    // Passes only if the system can't be written to, but its own folder can
+    ['has a read-only system', 'PYTHON', 'AC', python(`import tempfile\nfor path in ("/tmp/x", "/usr/x"):\n    try: open(path, "w")\n    except OSError: pass\n    else: raise Exception("wrote " + path)\ntempfile.TemporaryFile().write(b"x")\n${kadanePython}`)],
+    ['fills the disk', 'PYTHON', 'RE', python('with open("big", "wb") as f:\n    while True: f.write(bytes(1 << 20))')],
+    ['ignores its input', 'CPP', 'WA', 'struct Early { Early() { puts("6"); fflush(stdout); _Exit(0); } } early;\n' + cpp('return 0;'), 1]
 ];
-
-async function request(url, options) {
-    const response = await fetch(url, options);
-    const body = await response.json();
-    if(!response.ok) throw new Error(`${response.status} from ${url}: ${body.message}`);
-    return body.data;
-}
-
-async function findProblem(title) {
-    for(let page = 1; ; page++) {
-        const problems = await request(`${PROBLEM_ADMIN_SERVICE_URL}/api/v1/problems?limit=100&page=${page}`);
-        const problem = problems.find(problem => problem.title === title);
-        if(problem || problems.length === 0) return problem;
-    }
-}
-
-async function judge(problemId, language, code) {
-    const { submissionId } = await request(SUBMISSIONS_URL, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ userId: 'verdict-script', problemId, language, code })
-    });
-    const deadline = Date.now() + 120000;
-    while(Date.now() < deadline) {
-        const result = await request(`${SUBMISSIONS_URL}/${submissionId}`);
-        if(result.status !== 'PENDING') return result;
-        await new Promise(resolve => setTimeout(resolve, 250));
-    }
-    throw new Error(`No verdict for ${submissionId} after 2 minutes`);
-}
 
 async function main() {
     const problem = await findProblem(PROBLEM_TITLE);
-    if(!problem) throw new Error(`Run "npm run seed" in code-dex-problem-service first`);
 
     const results = await Promise.all(cases.map(async ([name, language, expected, code, passed]) => {
         const result = await judge(problem._id, language, code);

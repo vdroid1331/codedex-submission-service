@@ -6,6 +6,8 @@ Accepts submissions, sends them to the evaluator through `SubmissionQueue`, and 
 |---|---|
 | `POST /api/v1/submissions` | Takes `userId`, `problemId`, `language` and `code`. Answers with the submission's id, before it is judged |
 | `GET /api/v1/submissions/:id` | The status, and the verdict once there is one |
+| `POST /api/v1/runs` | Takes the same, and optionally `input`. Runs the code on that input, or on the sample tests, and answers with a run id. Nothing is saved |
+| `GET /api/v1/runs/:id` | The output of a run, for 10 minutes |
 | `GET /health` | Whether MongoDB and Redis can be reached |
 
 ## Run it
@@ -16,6 +18,18 @@ You need Node.js 24, MongoDB and Redis.
     cp .env.example .env
     npm start
 
-Fill in `INTERNAL_API_KEY` in `.env` first, with the same value as in the problem and socket services.
+Fill in `INTERNAL_API_KEY` in `.env` first, with the same value as in the other services.
 
-`npm test` and `npm run lint` check the code. `npm run verdicts` submits 26 programs with known verdicts. All services have to be running.
+`npm test` and `npm run lint` check the code. These need all services running, and the sample problems:
+
+| Command | What it checks |
+|---|---|
+| `npm run verdicts` | 29 programs with known verdicts |
+| `npm run runs` | Runs on sample tests and on own inputs |
+| `node scripts/recovery.js` | That a submission survives a crash of the evaluator. The file explains how |
+
+## When something fails
+
+- A submission is saved first and then queued. Every minute, submissions that have had no verdict for two minutes and are in no queue are queued again, up to three times.
+- Only the first verdict of a submission is saved. If a job runs twice, the second result is ignored.
+- `PENDING` means waiting, `RUNNING` means that the evaluator has started.

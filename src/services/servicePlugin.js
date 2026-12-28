@@ -2,7 +2,9 @@ const fastifyPlugin = require('fastify-plugin');
 
 const { fetchProblemDetails } = require('../apis/problemAdminApi');
 const { sendToUser } = require('../apis/socketApi');
-const addSubmissionJob = require('../producers/submissionQueueProducer');
+const { addRunJob, getRunJob } = require('../producers/runQueueProducer');
+const { addSubmissionJob, retryLostJob } = require('../producers/submissionQueueProducer');
+const RunService = require('./runService');
 const SubmissionService = require('./submissionService');
 
 async function servicePlugin(fastify, options) {
@@ -10,8 +12,10 @@ async function servicePlugin(fastify, options) {
         submissionRepository: fastify.submissionRepository,
         fetchProblemDetails,
         addSubmissionJob,
+        retryLostJob,
         sendToUser
     }));
+    fastify.decorate('runService', new RunService({ fetchProblemDetails, addRunJob, getRunJob }));
 }
 
 module.exports = fastifyPlugin(servicePlugin);

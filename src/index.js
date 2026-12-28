@@ -7,6 +7,8 @@ const db = require('./config/dbConfig');
 const logger = require('./config/logger');
 const { PORT } = require('./config/serverConfig');
 const evaluationWorker = require('./workers/evaluationWorker');
+const recoveryWorker = require('./workers/recoveryWorker');
+const watchSubmissions = require('./workers/submissionEvents');
 
 async function start() {
     const fastify = Fastify({ genReqId: request => toRequestId(request.headers['x-request-id']) });
@@ -15,6 +17,8 @@ async function start() {
     // Every interface: in a container, localhost can't be reached from outside
     await fastify.listen({ port: PORT, host: '0.0.0.0' });
     evaluationWorker(EVALUATION_QUEUE, fastify.submissionService);
+    watchSubmissions(fastify.submissionService);
+    await recoveryWorker(fastify.submissionService);
     logger.info(`Listening on port ${PORT}`);
 }
 

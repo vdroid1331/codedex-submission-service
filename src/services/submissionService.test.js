@@ -7,17 +7,24 @@ const SubmissionService = require('./submissionService');
 
 const PROBLEM = {
     codeStubs: [{ language: 'CPP', startSnippet: '#include <a>\n#include <b>', endSnippet: 'int main() {}' }],
-    testCases: [{ _id: 'x', input: '1', output: '2', isSample: true }, { _id: 'y', input: '3', output: '4', isSample: false }]
+    sampleTests: [{ input: '1', output: '2', isSample: true }],
+    testCount: 2,
+    version: 'v1',
+    checker: { type: 'exact' },
+    limits: {}
 };
 const REQUEST = { userId: 'user', problemId: 'problem', code: 'line 1\nline 2', language: 'CPP' };
 
 function createService(overrides = {}) {
-    const calls = { jobs: [], pushed: [] };
+    const calls = { jobs: [], pushed: [], recovered: [] };
     const service = new SubmissionService({
         submissionRepository: {
             createSubmission: async data => ({ id: 's1', status: 'PENDING', ...data }),
-            saveResult: async (id, result) => ({ id, ...REQUEST, ...result })
+            saveResult: async (id, result) => ({ id, ...REQUEST, ...result }),
+            findStuck: async () => [{ id: 's1', ...REQUEST, recoveries: 0 }],
+            countRecovery: async id => calls.recovered.push(id)
         },
+        retryLostJob: async () => true,
         fetchProblemDetails: async () => PROBLEM,
         addSubmissionJob: async job => calls.jobs.push(job),
         sendToUser: async (userId, result) => calls.pushed.push([userId, result]),
@@ -34,7 +41,7 @@ test('queues the solution inside the driver code, with its position', async () =
     const lines = job.code.split('\n');
     const { offset, count } = job.solutionPosition;
     assert.strictEqual(lines.slice(offset, offset + count).join('\n'), REQUEST.code);
-    assert.strictEqual(job.testCases.length, 2);
+    assert.deepStrictEqual([job.problemId, job.problemVersion, job.testCases], ['problem', 'v1', undefined]);
     assert.deepStrictEqual([result.submissionId, result.status], ['s1', 'PENDING']);
     assert.ok(!('code' in result) && !('userId' in result));
 });
@@ -42,7 +49,7 @@ test('queues the solution inside the driver code, with its position', async () =
 test('refuses a language or problem that cannot be judged', async () => {
     const { service, calls } = createService();
     await assert.rejects(service.addSubmission({ ...REQUEST, language: 'JAVA' }), { statusCode: 400 });
-    const untested = createService({ fetchProblemDetails: async () => ({ ...PROBLEM, testCases: [] }) });
+    const untested = createService({ fetchProblemDetails: async () => ({ ...PROBLEM, testCount: 0 }) });
     await assert.rejects(untested.service.addSubmission(REQUEST), { statusCode: 400 });
     assert.strictEqual(calls.jobs.length, 0);
 });
@@ -58,6 +65,38 @@ test('a verdict is saved, then pushed', async () => {
 test('a failed push does not fail the job, but a failed save does', async () => {
     const offline = createService({ sendToUser: async () => { throw new Error('offline'); } });
     await offline.service.completeSubmission({ submissionId: 's1', verdict: 'AC' });
-    const missing = createService({ submissionRepository: { saveResult: async () => null } });
+    const missing = createService({ submissionRepository: { saveResult: async () => null, getSubmission: async () => null } });
     await assert.rejects(missing.service.completeSubmission({ submissionId: 's1', verdict: 'AC' }), { statusCode: 404 });
+});
+
+test('a submission that could not be queued is kept for later', async () => {
+    const { service } = createService({ addSubmissionJob: async () => { throw new Error('offline'); } });
+    assert.strictEqual((await service.addSubmission(REQUEST)).status, 'PENDING');
+});
+
+test('a second verdict is ignored', async () => {
+    const { service, calls } = createService({
+        submissionRepository: { saveResult: async () => null, getSubmission: async id => ({ id, ...REQUEST, status: 'AC' }) }
+    });
+    await service.completeSubmission({ submissionId: 's1', verdict: 'IE' });
+    assert.strictEqual(calls.pushed.length, 0);
+});
+
+test('stuck submissions are queued again, unless they are still in a queue', async () => {
+    const lost = createService();
+    await lost.service.recoverStuck();
+    submissionJobSchema.parse(lost.calls.jobs[0]);
+    assert.deepStrictEqual(lost.calls.recovered, ['s1']);
+
+    const waiting = createService({ retryLostJob: async () => false });
+    await waiting.service.recoverStuck();
+    assert.strictEqual(waiting.calls.jobs.length, 0);
+});
+
+test('gives up on a submission that gets stuck again and again', async () => {
+    const { service, calls } = createService();
+    service.submissionRepository.findStuck = async () => [{ id: 's1', ...REQUEST, recoveries: 3 }];
+    await service.recoverStuck();
+    assert.strictEqual(calls.jobs.length, 0);
+    assert.strictEqual(calls.pushed[0][1].status, 'IE');
 });

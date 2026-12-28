@@ -27,8 +27,16 @@ const submissionSchema = new mongoose.Schema({
     passed: Number,
     total: Number,
     timeMs: Number,
-    message: String
+    message: String,
+    // How often it had to be queued again
+    recoveries: {
+        type: Number,
+        default: 0
+    }
 }, { timestamps: true });
+
+// Finds the few submissions that are not judged yet
+submissionSchema.index({ status: 1, updatedAt: 1 });
 
 const Submission = mongoose.model('Submission', submissionSchema);
 module.exports = Submission;

@@ -1,38 +1,69 @@
+const { isJudged } = require('codedex-shared/contracts');
 const { BadRequestError, currentRequestId, NotFoundError } = require('codedex-shared/server');
 
 const logger = require('../config/logger');
+const addDriverCode = require('../utils/driverCode');
+
+const STUCK_AFTER_MS = 2 * 60 * 1000;
+const MAX_RECOVERIES = 3;
 
 class SubmissionService {
-    constructor({ submissionRepository, fetchProblemDetails, addSubmissionJob, sendToUser }) {
+    constructor({ submissionRepository, fetchProblemDetails, addSubmissionJob, retryLostJob, sendToUser }) {
         this.submissionRepository = submissionRepository;
         this.fetchProblemDetails = fetchProblemDetails;
         this.addSubmissionJob = addSubmissionJob;
+        this.retryLostJob = retryLostJob;
         this.sendToUser = sendToUser;
     }
 
     async addSubmission({ userId, problemId, code, language }) {
         const problem = await this.fetchProblemDetails(problemId);
-
-        const codeStub = problem.codeStubs.find(stub => stub.language === language);
-        if(!codeStub) {
-            throw new BadRequestError(`This problem does not support ${language}`);
-        }
-        if(problem.testCases.length === 0) {
+        const program = addDriverCode(problem, language, code);
+        if(problem.testCount === 0) {
             throw new BadRequestError('This problem has no test cases');
         }
 
         const submission = await this.submissionRepository.createSubmission({ userId, problemId, code, language });
-
-        await this.addSubmissionJob({
-            submissionId: submission.id,
-            userId,
-            language,
-            ...addDriverCode(codeStub, code),
-            testCases: problem.testCases.map(({ input, output, isSample }) => ({ input, output, isSample })),
-            requestId: currentRequestId()
-        });
-
+        try {
+            await this.addSubmissionJob(toJob(submission, problem, program));
+        } catch(error) {
+            // It is saved, so recoverStuck will add it to the queue later
+            logger.error({ err: error, submissionId: submission.id }, 'could not queue the submission');
+        }
         return toResult(submission);
+    }
+
+    /** Called when the evaluator starts with a submission. */
+    async startSubmission(submissionId) {
+        await this.submissionRepository.markRunning(submissionId);
+    }
+
+    /**
+     * Queues submissions again that have waited for a while and are in no queue. This happens if
+     * a service stops between saving a submission and queueing it, or if Redis loses its data.
+     */
+    async recoverStuck() {
+        const stuck = await this.submissionRepository.findStuck(new Date(Date.now() - STUCK_AFTER_MS));
+        for(const submission of stuck) {
+            const { id: submissionId, problemId, language, code } = submission;
+            try {
+                if(!await this.retryLostJob(submissionId)) continue; // still in a queue
+
+                if(submission.recoveries >= MAX_RECOVERIES) {
+                    await this.completeSubmission({
+                        submissionId, verdict: 'IE', passed: 0, total: 0, timeMs: 0, message: 'The judge could not run this submission'
+                    });
+                    continue;
+                }
+                await this.submissionRepository.countRecovery(submissionId);
+                const problem = await this.fetchProblemDetails(problemId);
+                await this.addSubmissionJob(toJob(submission, problem, addDriverCode(problem, language, code)));
+                logger.warn({ submissionId }, 'queued a stuck submission again');
+            } catch(error) {
+                // The next check tries again, until there have been MAX_RECOVERIES
+                logger.error({ err: error, submissionId }, 'could not recover a submission');
+            }
+        }
     }
 
     async getResult(submissionId) {
@@ -44,14 +75,18 @@ class SubmissionService {
     }
 
     /**
-     * Saves a verdict, then tells the user. Throws if it could not be saved.
+     * Saves a verdict, then tells the user. Throws if it could not be saved. The first verdict
+     * stays: a second one, from a job that ran twice, is ignored.
      */
     async completeSubmission({ submissionId, verdict, passed, total, timeMs, message }) {
         const submission = await this.submissionRepository.saveResult(submissionId, {
             status: verdict, passed, total, timeMs, message
         });
         if(!submission) {
-            throw new NotFoundError('Submission', submissionId);
+            const { status } = await this.getResult(submissionId); // throws if there is no such submission
+            if(!isJudged(status)) throw new Error(`Could not save the verdict of ${submissionId}`);
+            logger.info({ submissionId, status, ignored: verdict }, 'already judged');
+            return;
         }
 
         // The verdict is already safe in the database, so a failed push must not fail the job
@@ -63,16 +98,15 @@ class SubmissionService {
     }
 }
 
-/**
- * The user only writes the solution. The driver code around it reads the input and prints the result.
- * The evaluator needs the solution's position to number the lines in errors as the user sees them.
- */
-function addDriverCode({ startSnippet, endSnippet }, solution) {
-    const before = startSnippet ? `${startSnippet}\n\n` : '';
-    const after = endSnippet ? `\n\n${endSnippet}` : '';
+function toJob(submission, problem, program) {
     return {
-        code: before + solution + after,
-        solutionPosition: { offset: before.split('\n').length - 1, count: solution.split('\n').length }
+        submissionId: submission.id,
+        userId: submission.userId,
+        language: submission.language,
+        ...program,
+        problemId: submission.problemId,
+        problemVersion: problem.version,
+        requestId: currentRequestId()
     };
 }
 
