@@ -17,6 +17,6 @@ fastify.listen({ port: serverConfig.PORT }, async (err) => {
     await connectToDB();
 
 
-    evaluationWorker("EvaluationQueue");
+    evaluationWorker("EvaluationQueue", fastify.submissionService);
     console.log(`Server up at port ${serverConfig.PORT}`);
 });

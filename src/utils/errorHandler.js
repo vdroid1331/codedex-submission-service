@@ -9,7 +9,15 @@ function errorHandler(error, request, reply) {
             error: error.details,
             data: {} // Because this is an exception so no data is going to be provided.
         });
+    } else if (error.statusCode < 500) { // e.g. a request that doesn't match the route's schema
+        reply.status(error.statusCode).send({
+            success: false,
+            message: error.message,
+            error: {},
+            data: {}
+        });
     } else {
+        request.log.error(error);
         reply.status(StatusCodes.INTERNAL_SERVER_ERROR).send({
             success: false,
             message: "something went wrong!",

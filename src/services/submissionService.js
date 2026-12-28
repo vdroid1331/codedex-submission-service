@@ -1,53 +1,84 @@
 const { fetchProblemDetails } = require('../apis/problemAdminApi');
+const { sendToUser } = require('../apis/socketApi');
+const NotFoundError = require('../errors/notFoundError');
 const SubmissionCreationError = require('../errors/submissionCreationError');
 const SubmissionProducer = require('../producers/submissionQueueProducer');
+
 class SubmissionService {
     constructor(submissionRepository) {
         // inject here
         this.submissionRepository = submissionRepository;
     }
 
-    async pingCheck() {
-        return 'pong'
-    }
+    async addSubmission({ userId, problemId, code, language }) {
+        const problem = await fetchProblemDetails(problemId);
 
-    async addSubmission(submissionPayload) {
-        // Hit the problem admin service and fetch the problem details
-        const problemId = submissionPayload.problemId;
-        const userId = submissionPayload.userId;
-
-        const problemAdminApiResponse = await fetchProblemDetails(problemId);
-
-        if(!problemAdminApiResponse) {
-            throw new SubmissionCreationError('Failed to create a submission in the repository');
+        const codeStub = problem.codeStubs.find(stub => stub.language === language);
+        if(!codeStub) {
+            throw new SubmissionCreationError(`This problem does not support ${language}`);
+        }
+        if(problem.testCases.length === 0) {
+            throw new SubmissionCreationError('This problem has no test cases');
         }
 
-        const languageCodeStub = problemAdminApiResponse.data.codeStubs.find(codeStub => codeStub.language.toLowerCase() === submissionPayload.language.toLowerCase());
+        const submission = await this.submissionRepository.createSubmission({ userId, problemId, code, language });
 
-        console.log(languageCodeStub) 
-
-        submissionPayload.code = languageCodeStub.startSnippet + "\n\n" + submissionPayload.code + "\n\n" + languageCodeStub.endSnippet;
-
-
-        const submission = await this.submissionRepository.createSubmission(submissionPayload);
-        if(!submission) {
-            // TODO: Add error handling here
-            throw new SubmissionCreationError('Failed to create a submission in the repository');
-        }
-        console.log(submission);
-        const response = await SubmissionProducer({
-            [submission._id]: {
-                code: submission.code,
-                language: submission.language,
-                inputCase: problemAdminApiResponse.data.testCases[0].input,
-                outputCase: problemAdminApiResponse.data.testCases[0].output,
-                userId,
-                submissionId: submission._id
-
-            }
+        await SubmissionProducer({
+            submissionId: submission.id,
+            userId,
+            language,
+            ...addDriverCode(codeStub, code),
+            testCases: problem.testCases.map(({ input, output, isSample }) => ({ input, output, isSample }))
         });
 
-        // TODO: Add handling of all testcases here .
-        return {queueResponse: response, submission};
+        return toResult(submission);
+    }
+
+    async getResult(submissionId) {
+        const submission = await this.submissionRepository.getSubmission(submissionId);
+        if(!submission) {
+            throw new NotFoundError('Submission', submissionId);
+        }
+        return toResult(submission);
+    }
+
+    /**
+     * Saves a verdict, then tells the user. Throws if it could not be saved.
+     */
+    async completeSubmission({ submissionId, verdict, passed, total, timeMs, message }) {
+        const submission = await this.submissionRepository.saveResult(submissionId, {
+            status: verdict, passed, total, timeMs, message
+        });
+        if(!submission) {
+            throw new NotFoundError('Submission', submissionId);
+        }
+
+        // The verdict is already safe in the database, so a failed push must not fail the job
+        try {
+            await sendToUser(submission.userId, toResult(submission));
+        } catch(error) {
+            console.log(`Could not push the result of ${submissionId}: ${error.message}`);
+        }
     }
 }
+
+/**
+ * The user only writes the solution. The driver code around it reads the input and prints the result.
+ * The evaluator needs the solution's position to number the lines in errors as the user sees them.
+ */
+function addDriverCode({ startSnippet, endSnippet }, solution) {
+    const before = startSnippet ? `${startSnippet}\n\n` : '';
+    const after = endSnippet ? `\n\n${endSnippet}` : '';
+    return {
+        code: before + solution + after,
+        solutionPosition: { offset: before.split('\n').length - 1, count: solution.split('\n').length }
+    };
+}
+
+// There is no login yet, so results leave out the code and the user
+function toResult(submission) {
+    const { id, problemId, language, status, passed, total, timeMs, message } = submission;
+    return { submissionId: id, problemId, language, status, passed, total, timeMs, message };
+}
+
+module.exports = SubmissionService;

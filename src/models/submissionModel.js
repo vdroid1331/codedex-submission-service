@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { LANGUAGES, SUBMISSION_STATUSES } = require('../utils/constants');
 
 const submissionSchema = new mongoose.Schema({
     userId: {
@@ -15,14 +16,19 @@ const submissionSchema = new mongoose.Schema({
     },
     language: {
         type: String,
+        enum: LANGUAGES,
         required: [true, "Language for the submission is missing"],
     },
     status: {
         type: String,
-        enum: ["Pending", "Success", "RE", "TLE", "MLE", "WA"],
-        default: "Pending"
-    }
-});
+        enum: SUBMISSION_STATUSES,
+        default: "PENDING"
+    },
+    passed: Number,
+    total: Number,
+    timeMs: Number,
+    message: String
+}, { timestamps: true });
 
 const Submission = mongoose.model('Submission', submissionSchema);
 module.exports = Submission;

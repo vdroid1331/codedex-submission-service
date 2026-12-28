@@ -1,19 +1,22 @@
-
 const axiosInstance = require('../config/axiosInstance');
 const { PROBLEM_ADMIN_SERVICE_URL } = require('../config/serverConfig');
+const NotFoundError = require('../errors/notFoundError');
+const ServiceUnavailableError = require('../errors/serviceUnavailableError');
 
-const PROBLEM_ADMIN_API_URL = `${PROBLEM_ADMIN_SERVICE_URL}/api/v1`;
-
+/**
+ * Fetches a problem with all its test cases, including the hidden ones.
+ */
 async function fetchProblemDetails(problemId) {
     try {
-        const uri = PROBLEM_ADMIN_API_URL + `/problems/${problemId}`;
+        const uri = `${PROBLEM_ADMIN_SERVICE_URL}/internal/problems/${encodeURIComponent(problemId)}`;
         const response = await axiosInstance.get(uri);
-        console.log("Api response: ", response.data);
-        return response.data;
-
+        return response.data.data;
     } catch(error) {
-        console.log("Something went wrong while fetching problem details");
-        console.log(error);
+        if(error.response?.status === 404) {
+            throw new NotFoundError('Problem', problemId);
+        }
+        console.log(`Could not fetch problem ${problemId}: ${error.message}`);
+        throw new ServiceUnavailableError('problem service');
     }
 }
 
