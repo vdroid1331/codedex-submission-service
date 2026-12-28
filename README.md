@@ -8,4 +8,14 @@ Accepts submissions, sends them to the evaluator through `SubmissionQueue`, and 
 | `GET /api/v1/submissions/:id` | The status, and the verdict once there is one |
 | `GET /health` | Whether MongoDB and Redis can be reached |
 
-`npm run verdicts` submits 26 programs with known verdicts. All services have to be running.
+## Run it
+
+You need Node.js 24, MongoDB and Redis.
+
+    npm install
+    cp .env.example .env
+    npm start
+
+Fill in `INTERNAL_API_KEY` in `.env` first, with the same value as in the problem and socket services.
+
+`npm test` and `npm run lint` check the code. `npm run verdicts` submits 26 programs with known verdicts. All services have to be running.
