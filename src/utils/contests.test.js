@@ -136,3 +136,11 @@ test('what everyone writes, starter code and short solutions are not suspicious'
     const short = 'int solve(int a) { return a * 2; }';
     assert.deepStrictEqual(await findMatches([short, short], 'CPP'), []);
 });
+
+test('copies in Go are found, too', async () => {
+    const code = 'func f(nums []int) int {\n    seen := map[int]bool{}\n    best := nums[0]\n    for i, x := range nums {\n        if seen[x] || i > 3 {\n            best = max(best, x*2+1)\n        } else {\n            seen[x] = true\n        }\n    }\n    return best\n}';
+    const copy = code.replaceAll('seen', 'used').replaceAll('best', 'top').replaceAll('nums', 'a').replace('func f', '// mine\nfunc f');
+    const other = 'func f(nums []int) int {\n    sort.Ints(nums)\n    return nums[len(nums)-1] - nums[0]\n}';
+    const [match, ...rest] = await findMatches([code, copy, other], 'GO');
+    assert.deepStrictEqual([match?.first, match?.second, match?.similarity, rest.length], [0, 1, 1, 0]);
+});
