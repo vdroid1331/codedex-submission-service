@@ -40,6 +40,8 @@ const submissionSchema = new mongoose.Schema({
     contestId: String,
     participantId: String,
     contestMs: Number,
+    // Only for practice interviews
+    interviewId: String,
     // How often it had to be queued again
     recoveries: {
         type: Number,
@@ -60,6 +62,8 @@ submissionSchema.index({ problemId: 1, language: 1, status: 1 });
 // The results of a participant, and what still has to be judged before a contest is over
 submissionSchema.index({ participantId: 1, problemId: 1 }, { partialFilterExpression: { participantId: { $exists: true } } });
 submissionSchema.index({ contestId: 1, status: 1 }, { partialFilterExpression: { contestId: { $exists: true } } });
+
+submissionSchema.index({ interviewId: 1 }, { partialFilterExpression: { interviewId: { $exists: true } } });
 
 // All of a problem, for admins
 submissionSchema.index({ problemId: 1, _id: -1 });

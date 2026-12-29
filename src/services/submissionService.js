@@ -22,9 +22,9 @@ class SubmissionService {
         this.updateStandings = updateStandings;
     }
 
-    async addSubmission(user, { problemId, code, language, timeZone, contestId }) {
+    async addSubmission(user, { problemId, code, language, timeZone, contestId, interviewId }) {
         checkJudgeOpen(await this.readSettings(), 'submissions', user, language);
-        const entry = await this.checkEntry(user, { problemId, contestId });
+        const entry = await this.checkEntry(user, { problemId, contestId, interviewId });
         const problem = await this.fetchProblemDetails(problemId);
         checkTakesCode(problem, problemId, entry);
         const program = toProgram(problem, { language, code });
@@ -83,7 +83,7 @@ class SubmissionService {
             throw new NotFoundError('Submission', submissionId);
         }
         return {
-            ...toResult(submission), code: submission.code, createdAt: submission.createdAt.toISOString(), contestId: submission.contestId,
+            ...toResult(submission), code: submission.code, createdAt: submission.createdAt.toISOString(), contestId: submission.contestId, interviewId: submission.interviewId,
             ...(hasPermission(user, 'submission:read:any') && { userId: submission.userId })
         };
     }
