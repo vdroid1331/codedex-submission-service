@@ -43,8 +43,8 @@ class InterviewRepository {
     }
 
     /** What was submitted in these interviews, oldest first. */
-    getSubmissions(ids) {
-        return Submission.find({ interviewId: { $in: ids.map(String) } }).select('interviewId problemId language status passed total createdAt').sort({ _id: 1 }).lean();
+    getSubmissions(ids, { hasCode = false } = {}) {
+        return Submission.find({ interviewId: { $in: ids.map(String) } }).select(`interviewId problemId language status passed total createdAt${hasCode ? ' code' : ''}`).sort({ _id: 1 }).lean();
     }
 }
 

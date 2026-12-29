@@ -2,7 +2,7 @@ const { requireServiceToken } = require('codedex-shared/server');
 
 const { INTERNAL_API_KEY } = require('../config/serverConfig');
 const { admin } = require('../controllers/contestController');
-const { checkHelp } = require('../controllers/helpController');
+const { checkHelp, getInterview } = require('../controllers/helpController');
 const { getProgress } = require('../controllers/historyController');
 
 const checkToken = requireServiceToken(INTERNAL_API_KEY, 'submission');
@@ -17,6 +17,9 @@ async function internalRoutes(fastify) {
     fastify.addHook('onRequest', (request, reply, done) => checkToken(request.raw, reply.raw, done));
     fastify.get('/users/:userId/progress', getProgress);
     fastify.get('/users/:userId/help', { schema: { querystring: helpQuery } }, checkHelp);
+    fastify.get('/users/:userId/interviews/:id', {
+        schema: { params: { type: 'object', properties: { id } }, querystring: { type: 'object', properties: { problemId: id } } }
+    }, getInterview);
     fastify.get('/contests/:id/matches/:matchId', { schema: { params: matchParams } }, admin.getMatchSource);
 }
 

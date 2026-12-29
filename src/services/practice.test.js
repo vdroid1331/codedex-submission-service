@@ -56,13 +56,13 @@ test('streaks and rankings from the database', { skip: !hasDatabases && 'set TES
     });
     await mongoose.connection.dropDatabase();
     const service = new HistoryService({ submissionRepository: new SubmissionRepository(), getOpenContests: async () => ['running'] });
-    const add = fields => Submission.create({ userId: 'me', problemId: 'p', language: 'CPP', code: 'c', status: 'AC', timeMs: 50, ...fields });
+    const add = fields => Submission.create({ userId: 'me', problemId: 'p', language: 'CPP', code: 'c', status: 'AC', timeMs: 50, timeZone: 'Asia/Kolkata', ...fields });
 
     const today = dayIn('Asia/Kolkata');
     const yesterday = new Date(Date.parse(today) - 86400000).toISOString().slice(0, 10);
     await add({ day: yesterday, language: 'PYTHON' });
     await add({ day: today, status: 'WA' });
-    const mine = await add({ day: today, timeZone: 'Asia/Kolkata' });
+    const mine = await add({ day: today });
     await add({ problemId: 'secret', status: 'AC', day: today, contestId: 'running', language: 'CPP' });
     const { activity } = await service.getActivity('me', { page: 1, limit: 10 });
     userActivitySchema.strict().parse(activity);
