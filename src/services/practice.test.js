@@ -49,13 +49,13 @@ test('streaks and rankings from the database', { skip: !hasDatabases && 'set TES
     const SubmissionRepository = require('../repositories/submissionRepository');
 
     // Its own database: test files run at the same time
-    await mongoose.connect(process.env.ATLAS_DB_URL, { dbName: 'codedex_practice_test' });
+    await mongoose.connect(process.env.ATLAS_DB_URL, { dbName: 'codedex_streaks_test' });
     t.after(async () => {
         await mongoose.connection.dropDatabase();
         await mongoose.disconnect();
     });
     await mongoose.connection.dropDatabase();
-    const service = new HistoryService({ submissionRepository: new SubmissionRepository() });
+    const service = new HistoryService({ submissionRepository: new SubmissionRepository(), getOpenContests: async () => ['running'] });
     const add = fields => Submission.create({ userId: 'me', problemId: 'p', language: 'CPP', code: 'c', status: 'AC', timeMs: 50, ...fields });
 
     const today = dayIn('Asia/Kolkata');
@@ -63,10 +63,11 @@ test('streaks and rankings from the database', { skip: !hasDatabases && 'set TES
     await add({ day: yesterday, language: 'PYTHON' });
     await add({ day: today, status: 'WA' });
     const mine = await add({ day: today, timeZone: 'Asia/Kolkata' });
+    await add({ problemId: 'secret', status: 'AC', day: today, contestId: 'running', language: 'CPP' });
     const { activity } = await service.getActivity('me', { page: 1, limit: 10 });
     userActivitySchema.strict().parse(activity);
     assert.deepStrictEqual({ ...activity.stats, languages: activity.stats.languages.sort() }, { solved: 1, currentStreak: 2, longestStreak: 2, languages: ['CPP', 'PYTHON'] });
-    assert.deepStrictEqual([activity.today, activity.days], [today, [{ date: yesterday, count: 1 }, { date: today, count: 2 }]]);
+    assert.deepStrictEqual([activity.today, activity.days], [today, [{ date: yesterday, count: 1 }, { date: today, count: 3 }]]);
     const { stats, days } = (await service.getActivity('nobody', { page: 1, limit: 10 })).activity;
     assert.deepStrictEqual([stats, days], [{ solved: 0, currentStreak: 0, longestStreak: 0, languages: [] }, []]);
 
@@ -76,5 +77,7 @@ test('streaks and rankings from the database', { skip: !hasDatabases && 'set TES
     const me = { id: 'me', permissions: [] };
     const ranking = await service.getRanking(me, mine.id);
     assert.deepStrictEqual([ranking.others, ranking.time.percent, ranking.memory], [5, 60, undefined]);
+    const secret = await add({ contestId: 'running' });
+    await assert.rejects(service.getRanking(me, secret.id), { statusCode: 409 });
     await assert.rejects(service.getRanking({ id: 'u1', permissions: [] }, mine.id), { statusCode: 404 });
 });

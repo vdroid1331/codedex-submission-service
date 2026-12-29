@@ -22,6 +22,11 @@ async function plugins(fastify) {
         checkPermissions(request.user, ...permissions);
     });
 
+    /** A hook for what guests can see too: sets `request.user` if there is a token, which then has to be valid. */
+    fastify.decorate('allowGuests', async request => {
+        request.user = request.headers.authorization ? await authenticate(request.headers.authorization) : undefined;
+    });
+
     fastify.addHook('onResponse', async (request, reply) => {
         const path = request.url.split('?')[0];
         if(path === '/health') return; // asked for every few seconds

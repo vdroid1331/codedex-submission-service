@@ -19,6 +19,7 @@ function createService(overrides = {}) {
     const jobs = [];
     const service = new RunService({
         readSettings: async () => DEFAULT_SETTINGS,
+        checkEntry: async () => undefined,
         fetchProblemDetails: async () => PROBLEM,
         addRunJob: async job => jobs.push(runJobSchema.parse(job)),
         getRunJob: async () => null,

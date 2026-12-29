@@ -8,12 +8,13 @@ const BATCH = 100;
 
 /** Judges submissions again, for example after a wrong test was fixed. Their old verdict counts until the new one is there. */
 class RejudgeService {
-    constructor({ adminRepository, fetchProblemDetails, addSubmissionJobs, queueRejudge, audit }) {
+    constructor({ adminRepository, fetchProblemDetails, addSubmissionJobs, queueRejudge, audit, updateStandings }) {
         this.adminRepository = adminRepository;
         this.fetchProblemDetails = fetchProblemDetails;
         this.addSubmissionJobs = addSubmissionJobs;
         this.queueRejudge = queueRejudge;
         this.audit = audit;
+        this.updateStandings = updateStandings;
     }
 
     async rejudgeOne(user, submissionId) {
@@ -81,11 +82,17 @@ class RejudgeService {
         const hasFailed = verdict === 'IE';
         const result = hasFailed ? {} : { status: verdict, passed, total, timeMs, memoryKb, message };
         const before = await this.adminRepository.saveNewVerdict(submissionId, rejudgeId, result);
-        if(!before) return;
+        if(!before) {
+            // Saved already. But maybe the standings could not be updated then
+            const submission = await this.adminRepository.getSubmission(submissionId);
+            if(submission?.participantId) await this.updateStandings(submission.participantId);
+            return;
+        }
         await this.adminRepository.updateRejudge(rejudgeId, {
             $inc: { done: 1, changed: !hasFailed && before.status !== verdict ? 1 : 0, failed: hasFailed ? 1 : 0 }
         });
         logger.info({ submissionId, rejudgeId, before: before.status, verdict }, 'judged again');
+        if(before.participantId) await this.updateStandings(before.participantId);
     }
 }
 

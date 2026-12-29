@@ -36,6 +36,10 @@ const submissionSchema = new mongoose.Schema({
     judgedAt: Date,
     // Set while it is judged again. The verdict above counts until then
     rejudgeId: String,
+    // Only for contests: who it counts for, and how many milliseconds after the start it was
+    contestId: String,
+    participantId: String,
+    contestMs: Number,
     // How often it had to be queued again
     recoveries: {
         type: Number,
@@ -52,6 +56,10 @@ submissionSchema.index({ userId: 1, problemId: 1, _id: -1 });
 
 // The accepted ones of a problem, to compare with
 submissionSchema.index({ problemId: 1, language: 1, status: 1 });
+
+// The results of a participant, and what still has to be judged before a contest is over
+submissionSchema.index({ participantId: 1, problemId: 1 }, { partialFilterExpression: { participantId: { $exists: true } } });
+submissionSchema.index({ contestId: 1, status: 1 }, { partialFilterExpression: { contestId: { $exists: true } } });
 
 // All of a problem, for admins
 submissionSchema.index({ problemId: 1, _id: -1 });

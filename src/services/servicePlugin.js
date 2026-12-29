@@ -2,29 +2,44 @@ const { EVALUATION_QUEUE, RUN_QUEUE, SUBMISSION_QUEUE, VALIDATION_QUEUE } = requ
 const { createAuditor, createSettingsReader } = require('codedex-shared/server');
 const fastifyPlugin = require('fastify-plugin');
 
-const { fetchProblemDetails } = require('../apis/problemAdminApi');
+const { fetchContestProblem, fetchProblemDetails, publishReserved } = require('../apis/problemAdminApi');
 const { sendToUser } = require('../apis/socketApi');
 const logger = require('../config/logger');
 const redis = require('../config/redisConfig');
 const { AUTH_SERVICE_URL, INTERNAL_API_KEY } = require('../config/serverConfig');
 const { addRunJob, getRunJob } = require('../producers/runQueueProducer');
 const { addRejudgeJobs, addSubmissionJob, retryLostJob } = require('../producers/submissionQueueProducer');
+const { CONTEST_QUEUE, contestQueue, queueCompare, queueRatings } = require('../queues/contestQueue');
 const evaluationQueue = require('../queues/evaluationQueue');
 const { queueRejudge, queueRetryAll, REJUDGE_QUEUE, rejudgeQueue } = require('../queues/rejudgeQueue');
 const runQueue = require('../queues/runQueue');
 const submissionQueue = require('../queues/submissionQueue');
 const validationQueue = require('../queues/validationQueue');
 const AdminService = require('./adminService');
+const ContestAdminService = require('./contestAdminService');
+const ContestJobs = require('./contestJobs');
+const { ContestService } = require('./contestService');
 const HistoryService = require('./historyService');
 const QueueService = require('./queueService');
+const RatingService = require('./ratingService');
 const RejudgeService = require('./rejudgeService');
 const RunService = require('./runService');
+const StandingsService = require('./standingsService');
 const SubmissionService = require('./submissionService');
 
 async function servicePlugin(fastify, options) {
-    const { submissionRepository, adminRepository } = fastify;
+    const { submissionRepository, adminRepository, contestRepository } = fastify;
     const readSettings = createSettingsReader(redis);
     const audit = createAuditor({ url: AUTH_SERVICE_URL, key: INTERNAL_API_KEY, logger });
+
+    const standingsService = new StandingsService({ contestRepository, redis });
+    const contestService = new ContestService({ contestRepository, standingsService, fetchContestProblem });
+    const checkEntry = (...args) => contestService.checkEntry(...args);
+    const updateStandings = participantId => standingsService.update(participantId);
+    fastify.decorate('contestService', contestService);
+    fastify.decorate('ratingService', new RatingService({ contestRepository }));
+    fastify.decorate('contestAdminService', new ContestAdminService({ contestRepository, standingsService, fetchContestProblem, queueRatings, audit }));
+    fastify.decorate('contestJobs', new ContestJobs({ contestRepository, standingsService, fetchProblemDetails, publishReserved, queueCompare, queueRatings }));
 
     fastify.decorate('submissionService', new SubmissionService({
         submissionRepository,
@@ -32,19 +47,22 @@ async function servicePlugin(fastify, options) {
         addSubmissionJob,
         retryLostJob,
         sendToUser,
-        readSettings
+        readSettings,
+        checkEntry,
+        updateStandings
     }));
-    fastify.decorate('historyService', new HistoryService({ submissionRepository }));
-    fastify.decorate('runService', new RunService({ fetchProblemDetails, addRunJob, getRunJob, readSettings }));
+    fastify.decorate('historyService', new HistoryService({ submissionRepository, getOpenContests: () => contestRepository.getOpenIds() }));
+    fastify.decorate('runService', new RunService({ fetchProblemDetails, addRunJob, getRunJob, readSettings, checkEntry }));
 
-    const rejudgeService = new RejudgeService({ adminRepository, fetchProblemDetails, addSubmissionJobs: addRejudgeJobs, queueRejudge, audit });
+    const rejudgeService = new RejudgeService({ adminRepository, fetchProblemDetails, addSubmissionJobs: addRejudgeJobs, queueRejudge, audit, updateStandings });
     const queueService = new QueueService({
         queues: {
             [SUBMISSION_QUEUE]: submissionQueue,
             [RUN_QUEUE]: runQueue,
             [EVALUATION_QUEUE]: evaluationQueue,
             [VALIDATION_QUEUE]: validationQueue,
-            [REJUDGE_QUEUE]: rejudgeQueue
+            [REJUDGE_QUEUE]: rejudgeQueue,
+            [CONTEST_QUEUE]: contestQueue
         },
         redis, rejudgeService, queueRetryAll, audit
     });

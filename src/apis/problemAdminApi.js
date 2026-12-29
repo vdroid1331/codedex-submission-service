@@ -1,3 +1,4 @@
+const { contestProblemInfoSchema } = require('codedex-shared/contracts');
 const { NotFoundError, ServiceUnavailableError } = require('codedex-shared/server');
 
 const { problemClient } = require('../config/axiosInstance');
@@ -9,8 +10,18 @@ const { PROBLEM_ADMIN_SERVICE_URL } = require('../config/serverConfig');
  * checker, the limits and the version of the tests. The evaluator gets the hidden tests itself.
  */
 async function fetchProblemDetails(problemId) {
+    return fetchProblem(problemId, '');
+}
+
+/** The statement for participants of a contest, and `info` about the problem that only organizers may know. */
+async function fetchContestProblem(problemId) {
+    const { info, problem } = await fetchProblem(problemId, '/contest');
+    return { info: contestProblemInfoSchema.parse(info), problem };
+}
+
+async function fetchProblem(problemId, path) {
     try {
-        const uri = `${PROBLEM_ADMIN_SERVICE_URL}/internal/problems/${encodeURIComponent(problemId)}`;
+        const uri = `${PROBLEM_ADMIN_SERVICE_URL}/internal/problems/${encodeURIComponent(problemId)}${path}`;
         const response = await problemClient.get(uri);
         return response.data.data;
     } catch(error) {
@@ -22,6 +33,13 @@ async function fetchProblemDetails(problemId) {
     }
 }
 
+/** Shows the problems of a contest to everyone. Those that are public already stay as they are. */
+async function publishReserved(ids) {
+    await problemClient.post(`${PROBLEM_ADMIN_SERVICE_URL}/internal/problems/publish-reserved`, { ids });
+}
+
 module.exports = {
+    fetchContestProblem,
+    publishReserved,
     fetchProblemDetails
 }

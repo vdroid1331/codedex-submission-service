@@ -3,22 +3,24 @@ const { randomUUID } = require('crypto');
 const { BadRequestError, currentRequestId, NotFoundError } = require('codedex-shared/server');
 
 const { mayRead } = require('../utils/access');
-const { checkJudgeOpen, checkNotArchived } = require('../utils/judgeOpen');
+const { checkJudgeOpen, checkTakesCode } = require('../utils/judgeOpen');
 const { toProgram } = require('../utils/submissionJob');
 
 /** Runs code on the sample tests, or on an input the user wrote. Nothing is saved in the database. */
 class RunService {
-    constructor({ fetchProblemDetails, addRunJob, getRunJob, readSettings }) {
+    constructor({ fetchProblemDetails, addRunJob, getRunJob, readSettings, checkEntry }) {
         this.fetchProblemDetails = fetchProblemDetails;
         this.addRunJob = addRunJob;
         this.getRunJob = getRunJob;
         this.readSettings = readSettings;
+        this.checkEntry = checkEntry;
     }
 
-    async addRun(user, { problemId, code, language, input }) {
+    async addRun(user, { problemId, code, language, input, contestId }) {
         checkJudgeOpen(await this.readSettings(), 'runs', user, language);
+        const entry = await this.checkEntry(user, { problemId, contestId }, { isRun: true });
         const problem = await this.fetchProblemDetails(problemId);
-        checkNotArchived(problem);
+        checkTakesCode(problem, problemId, entry);
         const program = toProgram(problem, { language, code });
         // There is no expected output for the user's own input
         const cases = input === undefined

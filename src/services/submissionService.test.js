@@ -18,7 +18,7 @@ const REQUEST = { userId: 'user', problemId: 'problem', code: 'line 1\nline 2', 
 const OWNER = { id: 'user', permissions: ['submission:create', 'submission:read:own'] };
 
 function createService(overrides = {}) {
-    const calls = { jobs: [], pushed: [], recovered: [] };
+    const calls = { jobs: [], pushed: [], recovered: [], standings: [] };
     const service = new SubmissionService({
         submissionRepository: {
             createSubmission: async data => ({ id: 's1', status: 'PENDING', ...data }),
@@ -27,6 +27,8 @@ function createService(overrides = {}) {
             countRecovery: async id => calls.recovered.push(id)
         },
         readSettings: async () => DEFAULT_SETTINGS,
+        checkEntry: async () => undefined,
+        updateStandings: async id => calls.standings.push(id),
         retryLostJob: async () => true,
         fetchProblemDetails: async () => PROBLEM,
         addSubmissionJob: async job => calls.jobs.push(job),
@@ -118,6 +120,39 @@ test('user A cannot see a submission of user B, but a moderator can', async () =
     const refusal = await service.getResultFor(user('A'), 's1').catch(error => error);
     const missing = await service.getResultFor(user('A'), 's2').catch(error => error);
     assert.deepStrictEqual([refusal.statusCode, refusal.name], [404, missing.name], 'it looks the same as one that does not exist');
+});
+
+test('a verdict in a contest changes the standings, and is tried again if that fails', async () => {
+    const entry = { contestId: 'c', participantId: 'p', contestMs: 5 };
+    const saved = createService({ checkEntry: async () => entry });
+    let created;
+    saved.service.submissionRepository.createSubmission = async data => created = { id: 's1', ...data };
+    await saved.service.addSubmission(OWNER, { ...REQUEST, contestId: 'c' });
+    assert.deepStrictEqual([created.contestId, created.participantId, created.contestMs], ['c', 'p', 5]);
+
+    const submission = { id: 's1', ...REQUEST, ...entry, status: 'AC' };
+    let isBroken = true;
+    let isJudged = false;
+    const { service, calls } = createService({
+        submissionRepository: { saveResult: async () => isJudged ? null : (isJudged = true, submission), getSubmission: async () => submission },
+        updateStandings: async id => {
+            if(isBroken) throw new Error('offline');
+            calls.standings.push(id);
+        }
+    });
+    await assert.rejects(service.completeSubmission({ submissionId: 's1', verdict: 'AC' }));
+    assert.strictEqual(calls.pushed.length, 1, 'the user still gets the verdict');
+    isBroken = false;
+    await service.completeSubmission({ submissionId: 's1', verdict: 'AC' });
+    assert.deepStrictEqual([calls.standings, calls.pushed.length], [['p'], 1]);
+});
+
+test('a reserved problem only takes code from its contest', async () => {
+    const reserved = { fetchProblemDetails: async () => ({ ...PROBLEM, isReserved: true }) };
+    await assert.rejects(createService(reserved).service.addSubmission(OWNER, REQUEST), { statusCode: 404 });
+    const { service, calls } = createService({ ...reserved, checkEntry: async () => ({ contestId: 'c' }) });
+    await service.addSubmission(OWNER, REQUEST);
+    assert.strictEqual(calls.jobs.length, 1);
 });
 
 test('nothing is taken that an admin turned off, or for an archived problem', async () => {

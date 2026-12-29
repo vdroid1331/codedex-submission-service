@@ -1,4 +1,4 @@
-const { BadRequestError, checkOpen, ConflictError } = require('codedex-shared/server');
+const { BadRequestError, checkOpen, ConflictError, NotFoundError } = require('codedex-shared/server');
 
 /** Throws if an admin has turned this off. `feature` is "submissions" or "runs". */
 function checkJudgeOpen(settings, feature, user, language) {
@@ -6,8 +6,10 @@ function checkJudgeOpen(settings, feature, user, language) {
     if(!settings.languages.includes(language)) throw new BadRequestError(`The judge doesn't take ${language} right now`);
 }
 
-function checkNotArchived(problem) {
+/** `entry` is that of a contest. Without one, a reserved problem looks as if it didn't exist. */
+function checkTakesCode(problem, problemId, entry) {
+    if(problem.isReserved && !entry) throw new NotFoundError('Problem', problemId);
     if(problem.isArchived) throw new ConflictError('This problem is archived, so it takes no new code');
 }
 
-module.exports = { checkJudgeOpen, checkNotArchived };
+module.exports = { checkJudgeOpen, checkTakesCode };
