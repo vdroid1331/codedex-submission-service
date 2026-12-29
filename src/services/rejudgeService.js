@@ -77,9 +77,9 @@ class RejudgeService {
     }
 
     /** Saves the verdict of a submission that was judged again. */
-    async complete({ submissionId, rejudgeId, verdict, passed, total, timeMs, message }) {
+    async complete({ submissionId, rejudgeId, verdict, passed, total, timeMs, memoryKb, message }) {
         const hasFailed = verdict === 'IE';
-        const result = hasFailed ? {} : { status: verdict, passed, total, timeMs, message };
+        const result = hasFailed ? {} : { status: verdict, passed, total, timeMs, memoryKb, message };
         const before = await this.adminRepository.saveNewVerdict(submissionId, rejudgeId, result);
         if(!before) return;
         await this.adminRepository.updateRejudge(rejudgeId, {

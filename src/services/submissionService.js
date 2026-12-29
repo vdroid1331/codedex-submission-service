@@ -4,6 +4,7 @@ const { BadRequestError, hasPermission, NotFoundError } = require('codedex-share
 const logger = require('../config/logger');
 const { mayRead } = require('../utils/access');
 const { checkJudgeOpen, checkNotArchived } = require('../utils/judgeOpen');
+const { dayIn, toTimeZone } = require('../utils/day');
 const { toJob, toProgram } = require('../utils/submissionJob');
 
 const STUCK_AFTER_MS = 2 * 60 * 1000;
@@ -19,7 +20,7 @@ class SubmissionService {
         this.readSettings = readSettings;
     }
 
-    async addSubmission(user, { problemId, code, language }) {
+    async addSubmission(user, { problemId, code, language, timeZone }) {
         checkJudgeOpen(await this.readSettings(), 'submissions', user, language);
         const problem = await this.fetchProblemDetails(problemId);
         checkNotArchived(problem);
@@ -28,7 +29,9 @@ class SubmissionService {
             throw new BadRequestError('This problem has no test cases');
         }
 
-        const submission = await this.submissionRepository.createSubmission({ userId: user.id, problemId, code, language });
+        const submission = await this.submissionRepository.createSubmission({
+            userId: user.id, problemId, code, language, timeZone: toTimeZone(timeZone), day: dayIn(toTimeZone(timeZone))
+        });
         try {
             await this.addSubmissionJob(toJob(submission, problem, program));
         } catch(error) {
@@ -86,9 +89,9 @@ class SubmissionService {
      * Saves a verdict, then tells the user. Throws if it could not be saved. The first verdict
      * stays: a second one, from a job that ran twice, is ignored.
      */
-    async completeSubmission({ submissionId, verdict, passed, total, timeMs, message }) {
+    async completeSubmission({ submissionId, verdict, passed, total, timeMs, memoryKb, message }) {
         const submission = await this.submissionRepository.saveResult(submissionId, {
-            status: verdict, passed, total, timeMs, message
+            status: verdict, passed, total, timeMs, memoryKb, message
         });
         if(!submission) {
             const existing = await this.submissionRepository.getSubmission(submissionId);
@@ -110,8 +113,8 @@ class SubmissionService {
 
 /** What the browser gets while it waits. It has the code already. */
 function toResult(submission) {
-    const { id, problemId, language, status, passed, total, timeMs, message } = submission;
-    return { submissionId: id, problemId, language, status, passed, total, timeMs, message };
+    const { id, problemId, language, status, passed, total, timeMs, memoryKb, message } = submission;
+    return { submissionId: id, problemId, language, status, passed, total, timeMs, memoryKb, message };
 }
 
 module.exports = SubmissionService;

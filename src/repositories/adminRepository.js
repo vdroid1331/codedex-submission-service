@@ -74,7 +74,10 @@ class AdminRepository {
 
     /** Returns the submission as it was before, or null if this result was already saved or is out of date. */
     saveNewVerdict(id, rejudgeId, result) {
-        return Submission.findOneAndUpdate({ _id: id, rejudgeId }, { ...result, $unset: { rejudgeId: 1 } }, { returnDocument: 'before', runValidators: true });
+        // Only accepted ones have a memory, so that of the old verdict may have to go
+        const hasNoMemory = result.status && result.memoryKb === undefined;
+        const $unset = { rejudgeId: 1, ...(hasNoMemory && { memoryKb: 1 }) };
+        return Submission.findOneAndUpdate({ _id: id, rejudgeId }, { ...result, $unset }, { returnDocument: 'before', runValidators: true });
     }
 
     async getStats(now) {

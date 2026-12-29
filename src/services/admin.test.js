@@ -61,7 +61,7 @@ test('the admin panel for submissions', { skip: !hasDatabases && 'set TEST_DB_UR
     }
 
     await t.test('judges all submissions of a problem again, and keeps old verdicts until then', async () => {
-        const submissions = [await add(), await add({ status: 'AC' }), await add(), await add({ status: 'PENDING' }), await add({ language: 'JAVA' }), await add({ problemId: 'b'.repeat(24) })];
+        const submissions = [await add(), await add({ status: 'AC', memoryKb: 9 }), await add(), await add({ status: 'PENDING' }), await add({ language: 'JAVA' }), await add({ problemId: 'b'.repeat(24) })];
         assert.strictEqual(await rejudgeService.count({ problemId: PROBLEM_ID }), 4);
         await assert.rejects(rejudgeService.rejudgeMany(ADMIN, { problemId: PROBLEM_ID, expected: 3 }), { statusCode: 409 });
         const { id } = await rejudgeService.rejudgeMany(ADMIN, { problemId: PROBLEM_ID, expected: 4 });
@@ -77,13 +77,14 @@ test('the admin panel for submissions', { skip: !hasDatabases && 'set TEST_DB_UR
 
         await verdict(submissions[0], id, 'AC');
         await verdict(submissions[0], id, 'WA'); // the same job again
-        await verdict(submissions[1], id, 'AC');
+        await verdict(submissions[1], id, 'TLE');
+        assert.strictEqual((await Submission.findById(submissions[1].id)).memoryKb, undefined);
         await verdict(submissions[2], id, 'IE');
         const saved = await Submission.find({ _id: { $in: submissions.slice(0, 3).map(({ _id }) => _id) } }).sort({ _id: 1 });
-        assert.deepStrictEqual(saved.map(({ status, rejudgeId }) => [status, rejudgeId]), [['AC', undefined], ['AC', undefined], ['WA', undefined]]);
+        assert.deepStrictEqual(saved.map(({ status, rejudgeId }) => [status, rejudgeId]), [['AC', undefined], ['TLE', undefined], ['WA', undefined]]);
         const { rejudges: [batch] } = await rejudgeService.list({ page: 1, limit: 20 });
         // Java isn't there anymore, and the judge failed once
-        assert.deepStrictEqual([batch.total, batch.done, batch.changed, batch.failed], [4, 4, 1, 2]);
+        assert.deepStrictEqual([batch.total, batch.done, batch.changed, batch.failed], [4, 4, 2, 2]);
     });
 
     await t.test('a submission of a user goes before one that is judged again', async () => {
