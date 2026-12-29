@@ -112,6 +112,24 @@ test('a renamed copy is found, another way to solve it is not', async () => {
     assert.ok(own.includes(5) && other.includes(7) && !other.includes(0), 'comments are not part of it');
 });
 
+test('copies in JavaScript are found, too', async () => {
+    const code = (nums, seen, text) => `function solve(${nums}, target) { // ${seen}
+    const ${seen} = new Map();
+    let best = 0;
+    for (const [i, x] of ${nums}.entries()) {
+        const other = ${seen}.get(target - x);
+        if (other !== undefined && typeof other === "number") best = Math.max(best, i - other);
+        if (!${seen}.has(x)) ${seen}.set(x, i);
+        while (best > 99 && best % 4 === 0) best = Math.floor(best / 4) + ${nums}.length * 5;
+    }
+    console.error(\`${text}\`);
+    return [best, ${seen}.size];
+}`;
+    const matches = await findMatches([code('nums', 'seen', 'it is ${best}'), code('list', 'known', "don't\n// stop")], 'TYPESCRIPT');
+    assert.strictEqual(matches.length, 1);
+    assert.ok(matches[0].similarity > 0.95, `${matches[0].similarity}`);
+});
+
 test('what everyone writes, starter code and short solutions are not suspicious', async () => {
     assert.deepStrictEqual(await findMatches(Array(12).fill(ORIGINAL), 'PYTHON'), []);
     assert.deepStrictEqual(await findMatches([ORIGINAL, RENAMED], 'PYTHON', ORIGINAL), []);

@@ -8,9 +8,19 @@ const cpp = (body) => `class Solution {\npublic:\n    int maxSubArray(vector<int
 const java = (body) => `class Solution {\n    public int maxSubArray(int[] nums) {\n${body}\n    }\n}`;
 const python = (body) => `class Solution:\n    def maxSubArray(self, nums):\n${body.split('\n').map(line => `        ${line}`).join('\n')}`;
 
+const javascript = (body) => `function maxSubArray(nums) {\n${body}\n}`;
+const typescript = (body) => `function maxSubArray(nums: number[]): number {\n${body}\n}`;
+
 const kadaneCpp = 'int best = nums[0], cur = 0; for (int x : nums) { cur = max(cur + x, x); best = max(best, cur); } return best;';
 const kadaneJava = 'int best = nums[0], cur = 0; for (int x : nums) { cur = Math.max(cur + x, x); best = Math.max(best, cur); } return best;';
 const kadanePython = 'best, cur = nums[0], 0\nfor x in nums:\n    cur = max(cur + x, x)\n    best = max(best, cur)\nreturn best';
+const kadaneJavaScript = 'let best = nums[0], cur = 0; for (const x of nums) { cur = Math.max(cur + x, x); best = Math.max(best, cur); } return best;';
+
+/** Programs that are the same in JavaScript and TypeScript. */
+const inBoth = (name, verdict, body, ...passed) => [
+    [name, 'JAVASCRIPT', verdict, javascript(body), ...passed],
+    [name, 'TYPESCRIPT', verdict, typescript(body), ...passed]
+];
 
 // [name, language, expected verdict, code, expected number of passed tests]
 const cases = [
@@ -42,6 +52,16 @@ const cases = [
     ['logs to stderr', 'JAVA', 'AC', java(`System.err.println("debug"); ${kadaneJava}`)],
     ['logs to stderr', 'PYTHON', 'AC', python(`import sys\nprint("debug", file=sys.stderr)\n${kadanePython}`)],
 
+    ...inBoth('correct', 'AC', kadaneJavaScript),
+    ...inBoth('passes only test 1', 'WA', 'return 6;', 1),
+    ...inBoth('infinite loop', 'TLE', 'while (true);'),
+    ...inBoth('uses too much memory', 'MLE', 'const l = []; while (true) l.push([l.length, 1.5]);'),
+    ...inBoth('crashes', 'RE', 'return nums[nums.length].x;'),
+    ...inBoth('syntax error', 'CE', 'return (0'),
+    ...inBoth('logs to stderr', 'AC', `console.error("debug"); ${kadaneJavaScript}`),
+    // Types can't just be removed from this
+    ['has an enum', 'TYPESCRIPT', 'AC', `enum Start { Zero }\n${typescript(kadaneJavaScript.replace('cur = 0', 'cur: number = Start.Zero'))}`],
+
     ['single quotes in code', 'PYTHON', 'AC', python(`s = 'it"s $(whoami) \`id\`'\n${kadanePython}`)],
     ['prints forever', 'PYTHON', 'RE', python('while True: print("x" * 1000)')],
     ['fork bomb', 'PYTHON', 'TLE', python('import os\nwhile True:\n    try: os.fork()\n    except OSError: pass')],
@@ -60,7 +80,7 @@ async function main() {
     const results = await Promise.all(cases.map(async ([name, language, expected, code, passed]) => {
         const result = await judge(problem._id, language, code);
         const ok = result.status === expected && (passed === undefined || result.passed === passed);
-        console.log(`${ok ? 'ok  ' : 'FAIL'} ${language.padEnd(6)} ${name}: ${result.status} (${result.passed}/${result.total}, ${result.timeMs} ms)`);
+        console.log(`${ok ? 'ok  ' : 'FAIL'} ${language.padEnd(10)} ${name}: ${result.status} (${result.passed}/${result.total}, ${result.timeMs} ms)`);
         if(!ok) console.log(`     expected ${expected}. ${result.message}`);
         return ok;
     }));

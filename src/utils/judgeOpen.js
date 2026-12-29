@@ -1,9 +1,10 @@
+const { LANGUAGE_INFO } = require('codedex-shared/contracts');
 const { BadRequestError, checkOpen, ConflictError, NotFoundError } = require('codedex-shared/server');
 
 /** Throws if an admin has turned this off. `feature` is "submissions" or "runs". */
 function checkJudgeOpen(settings, feature, user, language) {
     checkOpen(settings, feature, user);
-    if(!settings.languages.includes(language)) throw new BadRequestError(`The judge doesn't take ${language} right now`);
+    if(!settings.languages.includes(language)) throw new BadRequestError(`The judge doesn't take ${LANGUAGE_INFO[language].name} right now`);
 }
 
 /** `entry` is that of a contest. Without one, a reserved problem looks as if it didn't exist. */
