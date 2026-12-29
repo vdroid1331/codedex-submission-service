@@ -1,4 +1,4 @@
-const { EVALUATION_QUEUE, RUN_QUEUE, SUBMISSION_QUEUE, VALIDATION_QUEUE } = require('codedex-shared/contracts');
+const { EVALUATION_QUEUE, NOTIFICATION_QUEUE, RUN_QUEUE, SUBMISSION_QUEUE, VALIDATION_QUEUE } = require('codedex-shared/contracts');
 const { createAuditor, createSettingsReader } = require('codedex-shared/server');
 const fastifyPlugin = require('fastify-plugin');
 
@@ -11,6 +11,7 @@ const { addRunJob, getRunJob } = require('../producers/runQueueProducer');
 const { addRejudgeJobs, addSubmissionJob, retryLostJob } = require('../producers/submissionQueueProducer');
 const { CONTEST_QUEUE, contestQueue, queueCompare, queueRatings } = require('../queues/contestQueue');
 const evaluationQueue = require('../queues/evaluationQueue');
+const { notificationQueue, notify, sendNotifications } = require('../queues/notificationQueue');
 const { queueRejudge, queueRetryAll, REJUDGE_QUEUE, rejudgeQueue } = require('../queues/rejudgeQueue');
 const runQueue = require('../queues/runQueue');
 const submissionQueue = require('../queues/submissionQueue');
@@ -38,8 +39,10 @@ async function servicePlugin(fastify, options) {
     const updateStandings = participantId => standingsService.update(participantId);
     fastify.decorate('contestService', contestService);
     fastify.decorate('ratingService', new RatingService({ contestRepository }));
-    fastify.decorate('contestAdminService', new ContestAdminService({ contestRepository, standingsService, fetchContestProblem, queueRatings, audit }));
-    fastify.decorate('contestJobs', new ContestJobs({ contestRepository, standingsService, fetchProblemDetails, publishReserved, queueCompare, queueRatings }));
+    fastify.decorate('contestAdminService', new ContestAdminService({ contestRepository, standingsService, fetchContestProblem, queueRatings, audit, notify }));
+    fastify.decorate('contestJobs', new ContestJobs({
+        contestRepository, standingsService, fetchProblemDetails, publishReserved, queueCompare, queueRatings, sendNotifications
+    }));
 
     fastify.decorate('submissionService', new SubmissionService({
         submissionRepository,
@@ -62,7 +65,8 @@ async function servicePlugin(fastify, options) {
             [EVALUATION_QUEUE]: evaluationQueue,
             [VALIDATION_QUEUE]: validationQueue,
             [REJUDGE_QUEUE]: rejudgeQueue,
-            [CONTEST_QUEUE]: contestQueue
+            [CONTEST_QUEUE]: contestQueue,
+            [NOTIFICATION_QUEUE]: notificationQueue
         },
         redis, rejudgeService, queueRetryAll, audit
     });

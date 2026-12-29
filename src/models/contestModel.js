@@ -20,6 +20,8 @@ const contestSchema = new mongoose.Schema({
     isPublished: { type: Boolean, default: false },
     /** Goes up with each change, so that two people can't overwrite each other */
     version: { type: Number, default: 1 },
+    /** The start that participants were reminded of. It can still be moved */
+    remindedFor: Date,
     /** Everything is judged, and the standings are final */
     finishedAt: Date,
     /** Solutions were compared with each other */

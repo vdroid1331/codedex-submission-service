@@ -59,6 +59,11 @@ class ContestRepository {
         return deletedCount > 0;
     }
 
+    /** Those that start before `until`, and whose participants don't know that yet. */
+    findStarting(until) {
+        return Contest.find({ isPublished: true, startsAt: { $gt: new Date(), $lte: until }, $expr: { $ne: ['$startsAt', '$remindedFor'] } }).lean();
+    }
+
     /** Those that are over by the clock, but not finished. */
     findEnded(before) {
         return Contest.find({ isPublished: true, finishedAt: { $exists: false }, endsAt: { $lt: before } }).lean();
@@ -90,6 +95,10 @@ class ContestRepository {
 
     findParticipants(contestId, userIds) {
         return Participant.find({ contestId, kind: 'official', ...(userIds && { userId: { $in: userIds } }) }).lean();
+    }
+
+    getParticipantIds(contestId) {
+        return Participant.distinct('userId', { contestId, kind: 'official' });
     }
 
     /** Twice has no effect. */
