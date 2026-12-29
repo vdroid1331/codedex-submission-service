@@ -1,9 +1,11 @@
 // Submits programs with a known verdict through the public API and checks what
 // gets saved, and what users read about it. All services have to be running, and the sample problem seeded.
+const { isTableLanguage } = require('codedex-shared/contracts');
+
 const { findProblem, judge } = require('./client');
 
 const PROBLEM_TITLE = 'Maximum Subarray';
-const SQL_PROBLEM_TITLE = 'Customers Who Never Ordered';
+const TABLE_PROBLEM_TITLE = 'Customers Who Never Ordered';
 
 const cpp = (body) => `class Solution {\npublic:\n    int maxSubArray(vector<int>& nums) {\n${body}\n    }\n};`;
 const java = (body) => `class Solution {\n    public int maxSubArray(int[] nums) {\n${body}\n    }\n}`;
@@ -22,6 +24,9 @@ const kadaneGo = 'best, cur := nums[0], 0; for _, x := range nums { cur = max(cu
 const kadaneJavaScript = 'let best = nums[0], cur = 0; for (const x of nums) { cur = Math.max(cur + x, x); best = Math.max(best, cur); } return best;';
 
 const neverOrdered = 'SELECT name FROM customers WHERE NOT EXISTS (SELECT FROM orders WHERE customer_id = customers.id) ORDER BY name;';
+const neverOrderedMySql = neverOrdered.replace('SELECT FROM', 'SELECT 1 FROM');
+const pandas = body => `import pandas as pd\ndef solve(customers, orders):\n${body.split('\n').map(line => `    ${line}`).join('\n')}`;
+const neverOrderedPandas = "return customers[~customers['id'].isin(orders['customer_id'])][['name']].sort_values('name')";
 
 /** Programs that are the same in JavaScript and TypeScript. */
 const inBoth = (name, verdict, body, ...passed) => [
@@ -118,6 +123,23 @@ const cases = [
     // Every test has a database of its own
     ['drops the tables', 'SQL', 'AC', `CREATE TEMP TABLE answer AS ${neverOrdered} DROP TABLE orders, customers; TABLE answer;`],
 
+    ['correct', 'MYSQL', 'AC', neverOrderedMySql],
+    ['wrong rows', 'MYSQL', 'WA', 'SELECT name FROM customers ORDER BY name;', 0],
+    ['syntax error', 'MYSQL', 'RE', 'SELECT name\nFORM customers;', 0, /^Crashed on sample test 1\n\nsolution\.sql:2: ERROR 1064/],
+    ['takes too long', 'MYSQL', 'TLE', 'SELECT sleep(100);'],
+    ['uses too much memory', 'MYSQL', 'MLE', "SET group_concat_max_len = 4000000000; WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 999) SELECT length(group_concat(repeat('x', 1000000))) FROM n;"],
+    ['writes a file', 'MYSQL', 'RE', "SELECT name FROM customers INTO OUTFILE '/sandbox/names';", 0, /Access denied/],
+    ['drops the tables', 'MYSQL', 'AC', `CREATE TABLE answer AS ${neverOrderedMySql} DROP TABLE orders, customers; TABLE answer;`],
+
+    ['correct', 'PANDAS', 'AC', pandas(neverOrderedPandas)],
+    ['prints for debugging', 'PANDAS', 'AC', pandas(`print(customers)\n${neverOrderedPandas}`)],
+    ['wrong rows', 'PANDAS', 'WA', pandas("return customers[['name']]"), 0],
+    ['unknown column', 'PANDAS', 'RE', pandas("return customers[['nme']]"), 0, /^Crashed on sample test 1\n\nTraceback[^]*"solution\.py", line 3, in solve\n[^]*KeyError/],
+    ['returns nothing', 'PANDAS', 'RE', pandas('pass'), 0, /solve has to return a DataFrame, not NoneType/],
+    ['syntax error', 'PANDAS', 'CE', pandas('return (0')],
+    ['takes too long', 'PANDAS', 'TLE', pandas('while True: pass')],
+    ['uses too much memory', 'PANDAS', 'MLE', pandas("return pd.DataFrame({'name': [1.5] * 10 ** 9})")],
+
     ['single quotes in code', 'PYTHON', 'AC', python(`s = 'it"s $(whoami) \`id\`'\n${kadanePython}`)],
     ['prints forever', 'PYTHON', 'RE', python('while True: print("x" * 1000)')],
     ['fork bomb', 'PYTHON', 'TLE', python('import os\nwhile True:\n    try: os.fork()\n    except OSError: pass')],
@@ -135,10 +157,10 @@ const cases = [
 ];
 
 async function main() {
-    const [problem, sqlProblem] = [await findProblem(PROBLEM_TITLE), await findProblem(SQL_PROBLEM_TITLE)];
+    const [problem, tableProblem] = [await findProblem(PROBLEM_TITLE), await findProblem(TABLE_PROBLEM_TITLE)];
 
     const results = await Promise.all(cases.map(async ([name, language, expected, code, passed, message]) => {
-        const result = await judge((language === 'SQL' ? sqlProblem : problem)._id, language, code);
+        const result = await judge((isTableLanguage(language) ? tableProblem : problem)._id, language, code);
         const ok = result.status === expected && (passed === undefined || result.passed === passed)
             && (message === undefined || (message instanceof RegExp ? message.test(result.message) : result.message === message));
         console.log(`${ok ? 'ok  ' : 'FAIL'} ${language.padEnd(10)} ${name}: ${result.status} (${result.passed}/${result.total}, ${result.timeMs} ms)`);

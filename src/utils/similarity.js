@@ -15,7 +15,8 @@ const COMMON = String.raw`(?<text>"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|(?<nu
 const C_LIKE = new RegExp(String.raw`(?<skip>//[^\n]*|/\*[\s\S]*?\*/|^[ \t]*(?:#include|#define|import|using)\b[^\n]*)|${COMMON.replace('(?<text>', '(?<text>`(?:\\\\.|[^`\\\\])*`|')}`, 'gm');
 const PYTHON = new RegExp(String.raw`(?<skip>#[^\n]*|"""[\s\S]*?"""|'''[\s\S]*?'''|^[ \t]*(?:import|from)\b[^\n]*)|${COMMON}`, 'gm');
 
-const SQL = new RegExp(String.raw`(?<skip>--[^\n]*|/\*[\s\S]*?\*/)|${COMMON}`, 'gm');
+// MySQL has comments with # too
+const SQL = new RegExp(String.raw`(?<skip>--[^\n]*|#[^\n]*|/\*[\s\S]*?\*/)|${COMMON}`, 'gm');
 
 /** Tokens in a row that count as one piece. Shorter ones are in every program */
 const PIECE = 10;
@@ -30,9 +31,9 @@ const MAX_MATCHES = 200;
 function toTokens(code, language) {
     const tokens = [];
     let line = 0, from = 0;
-    const isSql = language === 'SQL';
+    const isSql = language === 'SQL' || language === 'MYSQL';
     const isKeyword = name => isSql ? SQL_KEYWORDS.has(name) : KEYWORDS.has(name);
-    for(const match of (isSql ? code.toLowerCase() : code).matchAll(isSql ? SQL : language === 'PYTHON' ? PYTHON : C_LIKE)) {
+    for(const match of (isSql ? code.toLowerCase() : code).matchAll(isSql ? SQL : language === 'PYTHON' || language === 'PANDAS' ? PYTHON : C_LIKE)) {
         for(; from < match.index; from++) if(code[from] === '\n') line++;
         const { skip, text, number, name, sign } = match.groups;
         if(skip !== undefined) continue;

@@ -2,6 +2,8 @@
 // running, and the sample problems seeded.
 const assert = require('node:assert');
 
+const { TABLE_LANGUAGES } = require('codedex-shared/contracts');
+
 const { findProblem, run } = require('./client');
 
 const python = body => `class Solution:\n    def maxSubArray(self, nums):\n        ${body}`;
@@ -41,16 +43,19 @@ const checks = {
     }
 };
 
-async function checkSql() {
+async function checkTables() {
     const { _id } = await findProblem('Customers Who Never Ordered');
-    const { cases } = await run(_id, 'SQL', 'SELECT * FROM t;', "CREATE TABLE t AS SELECT 1 AS a, NULL AS b, 'x,y' AS c;");
-    assert.deepStrictEqual([cases[0].output, cases[0].memoryKb], ['a,b,c\n1,NULL,"x,y"\n', undefined]);
-    const broken = await run(_id, 'SQL', 'SELECT 1;', 'CREATE TABEL t;');
-    assert.match(broken.cases[0].error, /The tables could not be made/);
+    const code = { SQL: 'SELECT * FROM t;', MYSQL: 'SELECT * FROM t;', PANDAS: 'def solve(t): return t' };
+    await Promise.all(TABLE_LANGUAGES.map(async language => {
+        const { cases } = await run(_id, language, code[language], "CREATE TABLE t AS SELECT 1 AS a, NULL AS b, 'x,y' AS c;");
+        assert.strictEqual(cases[0].output, 'a,b,c\n1,NULL,"x,y"\n', language);
+        const broken = await run(_id, language, code[language], 'CREATE TABEL t;');
+        assert.match(broken.cases[0].error, /The tables could not be made/, language);
+    }));
 }
 
 async function main() {
-    checks['a query on tables of the user'] = checkSql;
+    checks['tables of the user, in all three languages'] = checkTables;
     const problem = await findProblem('Maximum Subarray');
     const results = await Promise.all(Object.entries(checks).map(async ([name, check]) => {
         try {

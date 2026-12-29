@@ -133,6 +133,7 @@ test('copies in JavaScript are found, too', async () => {
 test('what everyone writes, starter code and short solutions are not suspicious', async () => {
     assert.deepStrictEqual(await findMatches(Array(12).fill(ORIGINAL), 'PYTHON'), []);
     assert.deepStrictEqual(await findMatches([ORIGINAL, RENAMED], 'PYTHON', ORIGINAL), []);
+    assert.strictEqual((await findMatches([ORIGINAL, RENAMED], 'PANDAS')).length, 1);
     const short = 'int solve(int a) { return a * 2; }';
     assert.deepStrictEqual(await findMatches([short, short], 'CPP'), []);
 });
