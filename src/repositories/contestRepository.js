@@ -84,6 +84,11 @@ class ContestRepository {
         return Contest.distinct('problems.problemId', { isPublished: true, finishedAt: { $exists: false }, startsAt: { $lte: new Date() } });
     }
 
+    /** Also those that are over. */
+    findStartedWith(problemId, now) {
+        return Contest.find({ isPublished: true, startsAt: { $lte: now }, 'problems.problemId': problemId }).lean();
+    }
+
     findRunningWith(problemId, now) {
         return Contest.find({ isPublished: true, startsAt: { $lte: now }, endsAt: { $gt: now }, 'problems.problemId': problemId }).lean();
     }

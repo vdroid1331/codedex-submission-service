@@ -14,9 +14,11 @@ test('contests', { skip: !hasDatabases && 'set TEST_DB_URL and TEST_REDIS_PORT' 
     const { Rating, RatingChange } = require('../models/ratingModel');
     const Submission = require('../models/submissionModel');
     const ContestRepository = require('../repositories/contestRepository');
+    const SubmissionRepository = require('../repositories/submissionRepository');
     const ContestAdminService = require('./contestAdminService');
     const ContestJobs = require('./contestJobs');
     const { ContestService } = require('./contestService');
+    const HelpService = require('./helpService');
     const RatingService = require('./ratingService');
     const StandingsService = require('./standingsService');
 
@@ -32,6 +34,10 @@ test('contests', { skip: !hasDatabases && 'set TEST_DB_URL and TEST_REDIS_PORT' 
     const contestRepository = new ContestRepository();
     const calls = { audit: [], compare: [], ratings: [], published: [], told: [] };
     const tell = async (userIds, { kind, reason = '' }) => calls.told.push([kind, ...(await userIds).sort(), reason].join(' ').trim());
+    /** Nothing waits for notifications, so they can come a moment later. */
+    async function waitForTold(count) {
+        for(let i = 0; i < 100 && calls.told.length < count; i++) await new Promise(resolve => setTimeout(resolve, 20));
+    }
     const sendNotifications = events => Promise.all(events.map(({ userIds, content }) => tell(userIds, content)));
     const problems = new Map();
     const fetchContestProblem = async id => {
@@ -205,6 +211,7 @@ test('contests', { skip: !hasDatabases && 'set TEST_DB_URL and TEST_REDIS_PORT' 
         assert.deepStrictEqual([isFrozen, rows[0].points], [false, 100], 'the freeze has moved, too');
         await admin.announce(ADMIN, contest.id, { text: 'More time' });
         assert.strictEqual((await contests.get(undefined, contest.id)).announcements[0].text, 'More time');
+        await waitForTold(1);
         assert.deepStrictEqual(calls.told, ['announcement ann']);
     });
 
@@ -267,6 +274,7 @@ test('contests', { skip: !hasDatabases && 'set TEST_DB_URL and TEST_REDIS_PORT' 
         await decide(['bob']);
         assert.deepStrictEqual(short(await standings(id)).map(([, name]) => name), ['dan', 'ann', 'cat']);
         assert.deepStrictEqual([(await contests.get(bob, id)).disqualified, (await contests.get(ann, id)).disqualified], ['Copied', undefined]);
+        await waitForTold(3);
         assert.deepStrictEqual(calls.told, ['disqualified ann Copied', 'disqualified bob Copied', 'disqualified ann'], 'nothing new for bob');
         calls.told.length = 0;
 
@@ -288,6 +296,39 @@ test('contests', { skip: !hasDatabases && 'set TEST_DB_URL and TEST_REDIS_PORT' 
         assert.strictEqual((await ratings.listChanges('dan', PAGE)).changes[0].before, 1500);
         await assert.rejects(ratings.get('bob'), { statusCode: 404 });
         assert.deepStrictEqual((await standings(id)).rows[0].rating, { before: 1500, after: rows[0].rating });
+    });
+
+    await t.test('no AI help with a problem while it is in a contest', async () => {
+        let isInInterview = false;
+        const help = new HelpService({
+            contestRepository, submissionRepository: new SubmissionRepository(), interviewRepository: { getRunning: async () => isInInterview ? {} : null }
+        });
+        const { id } = await plan();
+        assert.deepStrictEqual(await help.check('cat', { problemId: A }), {}, 'before it, that tells nothing');
+        await contests.register(ann, id);
+        await goTo(id, 10);
+        const submission = await submit(ann, id, A, 'WA');
+        const about = { submissionId: submission.id };
+        await assert.rejects(help.check('ann', about), { statusCode: 409 });
+        await assert.rejects(help.check('cat', { problemId: A }), { statusCode: 409 }, 'not in the contest');
+        await goTo(id, 61);
+        await assert.rejects(help.check('ann', about), { statusCode: 409 }, 'not finished yet');
+        await jobs.tick();
+        const { submission: found } = await help.check('ann', about);
+        assert.deepStrictEqual([found.problemId, found.code, found.status], [A, 'code', 'WA']);
+        await assert.rejects(help.check('bob', about), { statusCode: 404 }, 'that of someone else');
+        await assert.rejects(help.check('ann', { submissionId: 'f'.repeat(24) }), { statusCode: 404 });
+
+        await contests.startVirtual(cat, id);
+        await assert.rejects(help.check('cat', { problemId: A }), { statusCode: 409 });
+        assert.deepStrictEqual(await help.check('bob', { problemId: A }), {});
+        await Participant.updateOne({ kind: 'virtual' }, { startedAt: new Date(Date.now() - 61 * MINUTE) });
+        assert.deepStrictEqual(await help.check('cat', { problemId: A }), {});
+        isInInterview = true;
+        await assert.rejects(help.check('cat', { problemId: A }), { statusCode: 409 });
+        isInInterview = false;
+        await Submission.updateOne({ _id: submission._id }, { status: 'RUNNING' });
+        await assert.rejects(help.check('ann', about), { statusCode: 409 }, 'no verdict yet');
     });
 
     await t.test('a virtual contest replays the standings, and changes nothing for others', async () => {

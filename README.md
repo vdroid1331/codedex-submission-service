@@ -14,6 +14,7 @@ All routes but `/health`, `/activity`, `/ratings`, and looking at contests and s
 | `POST /api/v1/runs` | Takes the same, and optionally `input`. Runs the code on that input, or on the sample tests, and answers with a run id. Nothing is saved |
 | `GET /api/v1/runs/:id` | The output of a run, for 10 minutes |
 | `GET /internal/users/:id/progress` | For the problem service: which problems the user solved or tried |
+| `GET /internal/users/:id/help` | For the AI service, with `submissionId` or `problemId`: the user's submission. Refuses it for problems of a contest that isn't over, also a virtual one of the user, and for everything during an interview |
 | `GET /health` | Whether MongoDB and Redis can be reached |
 
 These are for the admin panel, below `/api/v1/admin`. Changes are written to the audit log of the auth service first, and don't happen if that fails:

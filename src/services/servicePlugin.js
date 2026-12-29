@@ -1,4 +1,4 @@
-const { EVALUATION_QUEUE, NOTIFICATION_QUEUE, RUN_QUEUE, SUBMISSION_QUEUE, VALIDATION_QUEUE } = require('codedex-shared/contracts');
+const { AI_QUEUE, EVALUATION_QUEUE, NOTIFICATION_QUEUE, RUN_QUEUE, SUBMISSION_QUEUE, VALIDATION_QUEUE } = require('codedex-shared/contracts');
 const { createAuditor, createSettingsReader } = require('codedex-shared/server');
 const fastifyPlugin = require('fastify-plugin');
 
@@ -9,6 +9,7 @@ const redis = require('../config/redisConfig');
 const { AUTH_SERVICE_URL, INTERNAL_API_KEY } = require('../config/serverConfig');
 const { addRunJob, getRunJob } = require('../producers/runQueueProducer');
 const { addRejudgeJobs, addSubmissionJob, retryLostJob } = require('../producers/submissionQueueProducer');
+const aiQueue = require('../queues/aiQueue');
 const { CONTEST_QUEUE, contestQueue, queueCompare, queueRatings } = require('../queues/contestQueue');
 const evaluationQueue = require('../queues/evaluationQueue');
 const { notificationQueue, notify, sendNotifications } = require('../queues/notificationQueue');
@@ -20,6 +21,7 @@ const AdminService = require('./adminService');
 const ContestAdminService = require('./contestAdminService');
 const ContestJobs = require('./contestJobs');
 const { ContestService } = require('./contestService');
+const HelpService = require('./helpService');
 const HistoryService = require('./historyService');
 const InterviewService = require('./interviewService');
 const QueueService = require('./queueService');
@@ -65,6 +67,7 @@ async function servicePlugin(fastify, options) {
         updateStandings
     }));
     fastify.decorate('historyService', historyService);
+    fastify.decorate('helpService', new HelpService({ submissionRepository, contestRepository, interviewRepository }));
     fastify.decorate('runService', new RunService({ fetchProblemDetails, addRunJob, getRunJob, readSettings, checkEntry }));
 
     const rejudgeService = new RejudgeService({ adminRepository, fetchProblemDetails, addSubmissionJobs: addRejudgeJobs, queueRejudge, audit, updateStandings });
@@ -76,7 +79,8 @@ async function servicePlugin(fastify, options) {
             [VALIDATION_QUEUE]: validationQueue,
             [REJUDGE_QUEUE]: rejudgeQueue,
             [CONTEST_QUEUE]: contestQueue,
-            [NOTIFICATION_QUEUE]: notificationQueue
+            [NOTIFICATION_QUEUE]: notificationQueue,
+            [AI_QUEUE]: aiQueue
         },
         redis, rejudgeService, queueRetryAll, audit
     });
