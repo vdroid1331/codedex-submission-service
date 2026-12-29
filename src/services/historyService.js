@@ -1,4 +1,4 @@
-const { NotFoundError } = require('codedex-shared/server');
+const { ConflictError, NotFoundError } = require('codedex-shared/server');
 
 const { mayRead } = require('../utils/access');
 const { dayIn, toTimeZone } = require('../utils/day');
@@ -10,8 +10,9 @@ const YEAR_MS = 366 * 24 * 60 * 60 * 1000;
 
 /** What a user has submitted so far. */
 class HistoryService {
-    constructor({ submissionRepository }) {
+    constructor({ submissionRepository, getOpenContests }) {
         this.submissionRepository = submissionRepository;
+        this.getOpenContests = getOpenContests;
     }
 
     /** Pages start at 1. */
@@ -29,9 +30,11 @@ class HistoryService {
 
     /** What everyone can see on the page of a user. The problems they solved come in pages, the last one first. */
     async getActivity(userId, { page, limit }) {
+        // Or everyone could look up what the frozen standings of a contest hide
+        const exceptContests = await this.getOpenContests();
         const [days, problems, accepted, timeZone] = await Promise.all([
             this.submissionRepository.countPerDay(userId, new Date(Date.now() - YEAR_MS)),
-            this.submissionRepository.getProblems(userId),
+            this.submissionRepository.getProblems(userId, { exceptContests }),
             this.submissionRepository.getAccepted(userId),
             this.submissionRepository.getTimeZone(userId)
         ]);
@@ -57,12 +60,15 @@ class HistoryService {
         const submission = await this.submissionRepository.getSubmission(submissionId);
         if(!submission || !mayRead(user, submission.userId)) throw new NotFoundError('Submission', submissionId);
         if(submission.status !== 'AC') return { others: 0 };
+        if(submission.contestId && (await this.getOpenContests()).includes(submission.contestId)) {
+            throw new ConflictError('This is a secret until the contest is over'); // it tells how many others solved it
+        }
         return rank(submission, await this.submissionRepository.getBest(submission));
     }
 }
 
-function toSummary({ id, problemId, language, status, passed, total, timeMs, memoryKb, createdAt }) {
-    return { submissionId: id, problemId, language, status, passed, total, timeMs, memoryKb, createdAt: createdAt.toISOString() };
+function toSummary({ id, problemId, contestId, language, status, passed, total, timeMs, memoryKb, createdAt }) {
+    return { submissionId: id, problemId, language, status, passed, total, timeMs, memoryKb, createdAt: createdAt.toISOString(), contestId };
 }
 
 module.exports = HistoryService;

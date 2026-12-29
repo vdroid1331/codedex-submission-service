@@ -6,6 +6,7 @@ const app = require('./app');
 const db = require('./config/dbConfig');
 const logger = require('./config/logger');
 const { PORT, TRUST_PROXY } = require('./config/serverConfig');
+const contestWorker = require('./workers/contestWorker');
 const evaluationWorker = require('./workers/evaluationWorker');
 const recoveryWorker = require('./workers/recoveryWorker');
 const rejudgeWorker = require('./workers/rejudgeWorker');
@@ -20,6 +21,7 @@ async function start() {
     evaluationWorker(EVALUATION_QUEUE, fastify);
     rejudgeWorker(fastify);
     watchSubmissions(fastify.submissionService);
+    await contestWorker(fastify);
     await recoveryWorker(fastify.submissionService);
     logger.info(`Listening on port ${PORT}`);
 }

@@ -3,7 +3,7 @@ const { BadRequestError, hasPermission, NotFoundError } = require('codedex-share
 
 const logger = require('../config/logger');
 const { mayRead } = require('../utils/access');
-const { checkJudgeOpen, checkNotArchived } = require('../utils/judgeOpen');
+const { checkJudgeOpen, checkTakesCode } = require('../utils/judgeOpen');
 const { dayIn, toTimeZone } = require('../utils/day');
 const { toJob, toProgram } = require('../utils/submissionJob');
 
@@ -11,26 +11,29 @@ const STUCK_AFTER_MS = 2 * 60 * 1000;
 const MAX_RECOVERIES = 3;
 
 class SubmissionService {
-    constructor({ submissionRepository, fetchProblemDetails, addSubmissionJob, retryLostJob, sendToUser, readSettings }) {
+    constructor({ submissionRepository, fetchProblemDetails, addSubmissionJob, retryLostJob, sendToUser, readSettings, checkEntry, updateStandings }) {
         this.submissionRepository = submissionRepository;
         this.fetchProblemDetails = fetchProblemDetails;
         this.addSubmissionJob = addSubmissionJob;
         this.retryLostJob = retryLostJob;
         this.sendToUser = sendToUser;
         this.readSettings = readSettings;
+        this.checkEntry = checkEntry;
+        this.updateStandings = updateStandings;
     }
 
-    async addSubmission(user, { problemId, code, language, timeZone }) {
+    async addSubmission(user, { problemId, code, language, timeZone, contestId }) {
         checkJudgeOpen(await this.readSettings(), 'submissions', user, language);
+        const entry = await this.checkEntry(user, { problemId, contestId });
         const problem = await this.fetchProblemDetails(problemId);
-        checkNotArchived(problem);
+        checkTakesCode(problem, problemId, entry);
         const program = toProgram(problem, { language, code });
         if(problem.testCount === 0) {
             throw new BadRequestError('This problem has no test cases');
         }
 
         const submission = await this.submissionRepository.createSubmission({
-            userId: user.id, problemId, code, language, timeZone: toTimeZone(timeZone), day: dayIn(toTimeZone(timeZone))
+            userId: user.id, problemId, code, language, timeZone: toTimeZone(timeZone), day: dayIn(toTimeZone(timeZone)), ...entry
         });
         try {
             await this.addSubmissionJob(toJob(submission, problem, program));
@@ -80,7 +83,7 @@ class SubmissionService {
             throw new NotFoundError('Submission', submissionId);
         }
         return {
-            ...toResult(submission), code: submission.code, createdAt: submission.createdAt.toISOString(),
+            ...toResult(submission), code: submission.code, createdAt: submission.createdAt.toISOString(), contestId: submission.contestId,
             ...(hasPermission(user, 'submission:read:any') && { userId: submission.userId })
         };
     }
@@ -99,15 +102,23 @@ class SubmissionService {
             const { status } = existing;
             if(!isJudged(status)) throw new Error(`Could not save the verdict of ${submissionId}`);
             logger.info({ submissionId, status, ignored: verdict }, 'already judged');
+            // This is the way to try it again if it failed the first time
+            if(existing.participantId) await this.updateStandings(existing.participantId);
             return;
         }
 
+        // Before the browser hears about it, which then loads the standings
+        let failure;
+        if(submission.participantId) {
+            await this.updateStandings(submission.participantId).catch(error => failure = error);
+        }
         // The verdict is already safe in the database, so a failed push must not fail the job
         try {
             await this.sendToUser(submission.userId, toResult(submission));
         } catch(error) {
             logger.warn({ err: error, submissionId }, 'could not push the result');
         }
+        if(failure) throw failure;
     }
 }
 

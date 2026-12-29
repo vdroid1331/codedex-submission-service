@@ -1,12 +1,12 @@
 # CodeDex submission service
 
-Accepts submissions, sends them to the evaluator through `SubmissionQueue`, and saves the verdicts that come back through `EvaluationQueue`. [codedex-infra](https://github.com/vdroid1331/codedex-infra) explains how to run it with the other services.
+Accepts submissions, sends them to the evaluator through `SubmissionQueue`, and saves the verdicts that come back through `EvaluationQueue`. It also runs the contests. [codedex-infra](https://github.com/vdroid1331/codedex-infra) explains how to run it with the other services.
 
-All routes but `/health` and `/activity` need an access token of the [auth service](https://github.com/vdroid1331/codedex-auth-service) in `Authorization: Bearer …`. It decides who the user is. Submissions and runs of others look as if they didn't exist, unless the user has `submission:read:any`.
+All routes but `/health`, `/activity`, `/ratings`, and looking at contests and standings need an access token of the [auth service](https://github.com/vdroid1331/codedex-auth-service) in `Authorization: Bearer …`. It decides who the user is. Submissions and runs of others look as if they didn't exist, unless the user has `submission:read:any`.
 
 | Route | What it does |
 |---|---|
-| `POST /api/v1/submissions` | Takes `problemId`, `language` and `code`, and optionally the browser's `timeZone`. Answers with the submission's id, before it is judged |
+| `POST /api/v1/submissions` | Takes `problemId`, `language` and `code`, and optionally the browser's `timeZone` and a `contestId`. Answers with the submission's id, before it is judged |
 | `GET /api/v1/submissions` | The user's own, newest first, without code. `problemId`, `status` and `language` narrow the list. `page` starts at 1 and `limit` can be up to 100. The answer has a `pagination` object with `page`, `limit`, `total` and `totalPages` |
 | `GET /api/v1/submissions/:id` | The code and the status, and the verdict once there is one |
 | `GET /api/v1/submissions/:id/ranking` | How the time and memory of an accepted submission compare with others: a histogram, and how many percent needed more |
@@ -27,6 +27,38 @@ These are for the admin panel, below `/api/v1/admin`. Changes are written to the
 | `GET /queues`, `POST /queues/:name/pause`, `/resume`, `/retry` | `queue:manage` | The queues and evaluators |
 | `GET /queues/:name/failed`, `POST /queues/:name/jobs/:jobId/retry` | `queue:manage` | Failed jobs and their errors |
 
+## Contests
+
+Below `/api/v1`. Guests can read contests, standings and ratings:
+
+| Route | What it does |
+|---|---|
+| `GET /contests` | In pages. `list` is `current` or `past` |
+| `GET /contests/:id` | One contest. Its problems are only in it after the start |
+| `POST`, `DELETE /contests/:id/registration` | Joins, also while it runs, or leaves before the start |
+| `POST /contests/:id/virtual` | Starts a virtual contest, once the real one is over |
+| `GET /contests/:id/problems/:problemId` | A problem, for participants |
+| `GET /contests/:id/standings` | In pages. With `virtual=true`, as they were after the same time, with the user in them |
+| `GET /ratings`, `/ratings/:userId`, `/ratings/:userId/changes` | The best users, and the ratings of one |
+
+With `contest:manage`, below `/api/v1/admin`:
+
+| Route | What it does |
+|---|---|
+| `GET`, `POST /contests`, `GET`, `PUT`, `DELETE /contests/:id` | Contests, and drafts of them. Only drafts can be deleted |
+| `PUT /contests/:id/published` | Shows it to everyone, or hides it again before the start |
+| `POST /contests/:id/announcements` | A message to everyone in it |
+| `GET /contests/:id/matches`, `GET`, `PUT /contests/:id/matches/:matchId` | Solutions that look alike, and the decision about them |
+| `POST /contests/:id/ratings` | Changes the ratings, once all matches are decided |
+
+- **Time** is always the server's. A submission counts for the moment it arrives, not for when it is judged.
+- **Points:** more win. With the same points, the smaller penalty is ahead: the time of the last solved problem, and some minutes for each wrong try on a solved one.
+- **Standings** are a Redis sorted set for paging and ranks. MongoDB has the results of each participant, so the set can always be made again.
+- **Freeze:** in the last minutes there is a second set without new results. Everyone still sees their own. The ranking of a submission is refused until the end too, because it would tell how many others solved the problem.
+- **The end:** `ContestQueue` looks every 5 seconds for contests that are over. Once everything is judged, it publishes the reserved problems and compares the solutions.
+- **Matches** are found with winnowing, like in MOSS, on code without names, texts, numbers and comments. Code that many share, and starter code, doesn't count. The program only suggests: a person looks at both solutions and decides.
+- **Ratings** start at 1500 and change like on Codeforces. The changes of a contest are saved before they are applied, so a crash in between can't apply them twice.
+
 ## Run it
 
 You need Node.js 24, MongoDB and Redis.
@@ -37,7 +69,7 @@ You need Node.js 24, MongoDB and Redis.
 
 Fill in `INTERNAL_API_KEY` in `.env` first, with the same value as in the other services.
 
-`npm run lint` checks the code. `npm test` skips the tests of the admin panel unless it gets databases **that it may empty**:
+`npm run lint` checks the code. `npm test` skips the tests of the admin panel and of contests unless it gets databases **that it may empty**:
 
     TEST_DB_URL=mongodb://127.0.0.1:27017/codedex_submissions_test TEST_REDIS_PORT=6379 npm test
 

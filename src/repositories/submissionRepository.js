@@ -34,10 +34,10 @@ class SubmissionRepository {
         return { submissions, total };
     }
 
-    /** One entry for each problem the user submitted code for. `solvedAt` is null without an accepted submission. */
-    async getProblems(userId) {
+    /** One entry for each problem the user submitted code for, except in some contests. `solvedAt` is null without an accepted submission. */
+    async getProblems(userId, { exceptContests = [] } = {}) {
         return this.submissionModel.aggregate([
-            { $match: { userId } },
+            { $match: { userId, contestId: { $nin: exceptContests } } },
             { $group: { _id: '$problemId', solvedAt: { $min: { $cond: [{ $eq: ['$status', 'AC'] }, '$createdAt', null] } } } }
         ]);
     }
