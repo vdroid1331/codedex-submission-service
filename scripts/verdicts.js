@@ -1,5 +1,5 @@
 // Submits programs with a known verdict through the public API and checks what
-// gets saved. All services have to be running, and the sample problem seeded.
+// gets saved, and what users read about it. All services have to be running, and the sample problem seeded.
 const { findProblem, judge } = require('./client');
 
 const PROBLEM_TITLE = 'Maximum Subarray';
@@ -29,7 +29,25 @@ const inBoth = (name, verdict, body, ...passed) => [
     [name, 'TYPESCRIPT', verdict, typescript(body), ...passed]
 ];
 
-// [name, language, expected verdict, code, expected number of passed tests]
+/** Right for tests with fewer numbers than this, which are 9, 1, 5 and 4, and `body` for test 5 with its 6. */
+const onHidden = body => python(`if len(nums) == 6:\n    ${body}\n${kadanePython}`);
+const FIRST = 'Input:\n9\n-2 1 -3 4 -1 2 1 -5 4';
+
+// What users read. The first two tests are samples: everything about them is shown
+const messages = [
+    ['wrong on a sample', 'WA', python('return 5'), 0, `Wrong output on sample test 1\n\n${FIRST}\n\nExpected:\n6\n\nYour output:\n5`],
+    ['prints for debugging', 'WA', python(`print("here")\n${kadanePython}`), 0, /^Wrong output on sample test 1\. Your answer is right, but your code also prints something else/],
+    ['crashes on a sample', 'RE', python('return nums[99]'), 0, /^Crashed on sample test 1\n\n[^]*IndexError[^]*\n\nInput:\n9\n/],
+    ['too slow on a sample', 'TLE', python('while True: pass'), 0, `Took longer than 4 s on sample test 1\n\n${FIRST}`],
+    ['wrong on a hidden test', 'WA', onHidden('return 1'), 4, 'Wrong output on hidden test 5'],
+    ['too slow on a hidden test', 'TLE', onHidden('while True: pass'), 4, 'Took longer than 4 s on hidden test 5'],
+    ['needs too much on a hidden test', 'MLE', onHidden('x = bytearray(1 << 30)'), 4, 'Needed more than 256 MB on hidden test 5'],
+    ['crashes on a hidden test', 'RE', onHidden('raise Exception(nums)'), 4, 'Crashed on hidden test 5'],
+    ['prints too much on a hidden test', 'RE', onHidden('while True: print("x" * 1000)'), 4, 'Too much output on hidden test 5'],
+    ['too slow only for the largest test', 'TLE', python('return max(sum(nums[i:j]) for i in range(len(nums)) for j in range(i + 1, len(nums) + 1))'), 5, 'Took longer than 4 s on hidden test 6']
+].map(([name, verdict, code, passed, message]) => [name, 'PYTHON', verdict, code, passed, message]);
+
+// [name, language, expected verdict, code, expected number of passed tests, expected message]
 const cases = [
     ['correct', 'CPP', 'AC', cpp(kadaneCpp)],
     ['correct', 'JAVA', 'AC', java(kadaneJava)],
@@ -109,15 +127,20 @@ const cases = [
     // Passes only if the system can't be written to, but its own folder can
     ['has a read-only system', 'PYTHON', 'AC', python(`import tempfile\nfor path in ("/tmp/x", "/usr/x"):\n    try: open(path, "w")\n    except OSError: pass\n    else: raise Exception("wrote " + path)\ntempfile.TemporaryFile().write(b"x")\n${kadanePython}`)],
     ['fills the disk', 'PYTHON', 'RE', python('with open("big", "wb") as f:\n    while True: f.write(bytes(1 << 20))')],
-    ['ignores its input', 'CPP', 'WA', 'struct Early { Early() { puts("6"); fflush(stdout); _Exit(0); } } early;\n' + cpp('return 0;'), 1]
+    ['ignores its input', 'CPP', 'WA', 'struct Early { Early() { puts("6"); fflush(stdout); _Exit(0); } } early;\n' + cpp('return 0;'), 1],
+    ['invalid access to memory', 'C', 'RE', c('volatile int* nothing = NULL; return *nothing;'), 0, /^Crashed on sample test 1\. Segmentation fault/],
+    ['never stops calling itself', 'CPP', 'RE', cpp('volatile int x = nums[0]; return maxSubArray(nums) + x;'), 0, /Segmentation fault/],
+    ['divides by zero', 'JAVA', 'RE', java('return 1 / (nums.length - 9);'), 0, /ArithmeticException/],
+    ...messages
 ];
 
 async function main() {
     const [problem, sqlProblem] = [await findProblem(PROBLEM_TITLE), await findProblem(SQL_PROBLEM_TITLE)];
 
-    const results = await Promise.all(cases.map(async ([name, language, expected, code, passed]) => {
+    const results = await Promise.all(cases.map(async ([name, language, expected, code, passed, message]) => {
         const result = await judge((language === 'SQL' ? sqlProblem : problem)._id, language, code);
-        const ok = result.status === expected && (passed === undefined || result.passed === passed);
+        const ok = result.status === expected && (passed === undefined || result.passed === passed)
+            && (message === undefined || (message instanceof RegExp ? message.test(result.message) : result.message === message));
         console.log(`${ok ? 'ok  ' : 'FAIL'} ${language.padEnd(10)} ${name}: ${result.status} (${result.passed}/${result.total}, ${result.timeMs} ms)`);
         if(!ok) console.log(`     expected ${expected}. ${result.message}`);
         return ok;
