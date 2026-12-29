@@ -9,6 +9,7 @@ const java = (body) => `class Solution {\n    public int maxSubArray(int[] nums)
 const python = (body) => `class Solution:\n    def maxSubArray(self, nums):\n${body.split('\n').map(line => `        ${line}`).join('\n')}`;
 
 const c = (body) => `int maxSubArray(int* nums, int numsSize) {\n${body}\n}`;
+const go = (body) => `func maxSubArray(nums []int) int {\n${body}\n}`;
 const javascript = (body) => `function maxSubArray(nums) {\n${body}\n}`;
 const typescript = (body) => `function maxSubArray(nums: number[]): number {\n${body}\n}`;
 
@@ -16,6 +17,7 @@ const kadaneCpp = 'int best = nums[0], cur = 0; for (int x : nums) { cur = max(c
 const kadaneJava = 'int best = nums[0], cur = 0; for (int x : nums) { cur = Math.max(cur + x, x); best = Math.max(best, cur); } return best;';
 const kadanePython = 'best, cur = nums[0], 0\nfor x in nums:\n    cur = max(cur + x, x)\n    best = max(best, cur)\nreturn best';
 const kadaneC = 'int best = nums[0], cur = 0; for (int i = 0; i < numsSize; i++) { cur = cur > 0 ? cur + nums[i] : nums[i]; if (cur > best) best = cur; } return best;';
+const kadaneGo = 'best, cur := nums[0], 0; for _, x := range nums { cur = max(cur + x, x); best = max(best, cur) }; return best';
 const kadaneJavaScript = 'let best = nums[0], cur = 0; for (const x of nums) { cur = Math.max(cur + x, x); best = Math.max(best, cur); } return best;';
 
 /** Programs that are the same in JavaScript and TypeScript. */
@@ -71,6 +73,18 @@ const cases = [
     ['crashes', 'C', 'RE', c('volatile int* nothing = NULL; return *nothing;')],
     ['syntax error', 'C', 'CE', c('return 0')],
     ['logs to stderr', 'C', 'AC', c(`fprintf(stderr, "debug"); ${kadaneC}`)],
+
+    ['correct', 'GO', 'AC', go(kadaneGo)],
+    ['passes only test 1', 'GO', 'WA', go('return 6'), 1],
+    ['infinite loop', 'GO', 'TLE', go('for {}')],
+    ['uses too much memory', 'GO', 'MLE', go('l := [][]byte{}; for { l = append(l, bytes.Repeat([]byte("x"), 1 << 20)) }')],
+    // 120 MB are in use, and 4 GB of garbage are made
+    ['makes much garbage', 'GO', 'AC', go(`kept := make([][]byte, 120); for i := 0; i < 4000; i++ { kept[i % 120] = bytes.Repeat([]byte("x"), 1 << 20) }; ${kadaneGo}`)],
+    ['crashes', 'GO', 'RE', go('return nums[len(nums)]')],
+    ['never stops calling itself', 'GO', 'RE', go('return maxSubArray(nums) + 1')],
+    ['syntax error', 'GO', 'CE', go('return (0')],
+    ['unused variable', 'GO', 'CE', go('x := 1; return 0')],
+    ['logs to stderr', 'GO', 'AC', go(`fmt.Fprintln(os.Stderr, "debug"); ${kadaneGo}`)],
 
     ['single quotes in code', 'PYTHON', 'AC', python(`s = 'it"s $(whoami) \`id\`'\n${kadanePython}`)],
     ['prints forever', 'PYTHON', 'RE', python('while True: print("x" * 1000)')],

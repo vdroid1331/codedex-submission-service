@@ -2,13 +2,13 @@
 // Names, texts, numbers, comments and spaces don't matter, so renaming variables hides nothing.
 
 const KEYWORDS = new Set(`
-and as assert async auto await bool boolean break case catch char class const continue def del do double elif else enum except
-extends false final finally float for from function if import in instanceof int is lambda let long namespace new None nonlocal not null nullptr or pass
-private protected public raise return short sizeof static struct switch template this throw true True False try typedef
+and as assert async auto await bool boolean break case catch chan char class const continue def defer del do double elif else enum except
+extends false final finally float for from func function go if import in instanceof int is lambda let long namespace new None nonlocal not null nullptr or pass
+private protected public raise range return select short sizeof static struct switch template this throw true True False try typedef
 typename typeof undefined unsigned using vector map set void while with yield`.trim().split(/\s+/));
 
-const COMMON = String.raw`(?<text>"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|(?<number>\b\d[\w.]*)|(?<name>[A-Za-z_]\w*)|(?<sign>[-+*/%<>=!&|^]=|&&|\|\||<<|>>|\+\+|--|->|::|[^\s\w])`;
-// Texts in JavaScript can have line breaks. C++ has no other use for a backtick
+const COMMON = String.raw`(?<text>"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|(?<number>\b\d[\w.]*)|(?<name>[A-Za-z_]\w*)|(?<sign>[-+*/%<>=!&|^]=|&&|\|\||<<|>>|\+\+|--|->|::|:=|[^\s\w])`;
+// Texts in JavaScript and Go can have line breaks. C++ has no other use for a backtick
 const C_LIKE = new RegExp(String.raw`(?<skip>//[^\n]*|/\*[\s\S]*?\*/|^[ \t]*(?:#include|#define|import|using)\b[^\n]*)|${COMMON.replace('(?<text>', '(?<text>`(?:\\\\.|[^`\\\\])*`|')}`, 'gm');
 const PYTHON = new RegExp(String.raw`(?<skip>#[^\n]*|"""[\s\S]*?"""|'''[\s\S]*?'''|^[ \t]*(?:import|from)\b[^\n]*)|${COMMON}`, 'gm');
 
