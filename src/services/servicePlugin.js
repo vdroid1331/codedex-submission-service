@@ -67,7 +67,7 @@ async function servicePlugin(fastify, options) {
         updateStandings
     }));
     fastify.decorate('historyService', historyService);
-    fastify.decorate('helpService', new HelpService({ submissionRepository, contestRepository, interviewRepository }));
+    fastify.decorate('helpService', new HelpService({ submissionRepository, contestRepository, interviewRepository, interviewService }));
     fastify.decorate('runService', new RunService({ fetchProblemDetails, addRunJob, getRunJob, readSettings, checkEntry }));
 
     const rejudgeService = new RejudgeService({ adminRepository, fetchProblemDetails, addSubmissionJobs: addRejudgeJobs, queueRejudge, audit, updateStandings });

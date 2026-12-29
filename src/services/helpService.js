@@ -5,10 +5,11 @@ const { phaseOf, virtualEnd } = require('../utils/contestTime');
 
 /** Decides whether a user may get help from the AI service right now. In contests and interviews, they may not. */
 class HelpService {
-    constructor({ submissionRepository, contestRepository, interviewRepository }) {
+    constructor({ submissionRepository, contestRepository, interviewRepository, interviewService }) {
         this.submissionRepository = submissionRepository;
         this.contestRepository = contestRepository;
         this.interviewRepository = interviewRepository;
+        this.interviewService = interviewService;
     }
 
     /** Returns the submission, if there is one. Only its owner gets help with it. */
@@ -25,6 +26,16 @@ class HelpService {
         if(!submission) return {};
         const { id, language, code, status, passed, total, message } = submission;
         return { submission: { id, problemId: submission.problemId, language, code, status, passed, total, message } };
+    }
+
+    /** The interviewer only asks questions, so it is there during an interview. But not for problems of a contest. */
+    async checkInterview(userId, interviewId, problemId) {
+        const interview = await this.interviewService.getSource(userId, interviewId);
+        const problemIds = interview.problems.map(problem => problem.problemId);
+        if(problemId && !problemIds.includes(problemId)) throw new NotFoundError('Problem', problemId);
+        const now = new Date();
+        for(const id of problemId ? [problemId] : problemIds) await this.#checkContests(userId, id, now);
+        return interview;
     }
 
     /** For everyone, not only for those in the contest: they could ask someone else, or register later. */

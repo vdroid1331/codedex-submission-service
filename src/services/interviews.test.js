@@ -105,6 +105,12 @@ test('interviews', { skip: !hasDatabases && 'set TEST_DB_URL and TEST_REDIS_PORT
         assert.ok(Math.abs(first.solvedAt - 9 * 60) <= 2, first.solvedAt);
         assert.deepStrictEqual([second.tries, second.passed, second.solvedAt], [2, 5, undefined]);
 
+        const source = await service.getSource('ann', id);
+        assert.deepStrictEqual([source.isRunning, source.waiting, source.minutes], [true, 1, 45]);
+        assert.ok(Math.abs(source.secondsUsed - 9 * 60) <= 2, source.secondsUsed);
+        assert.deepStrictEqual(source.problems.map(({ tries, best }) => [tries, best.status, best.passed, best.code]), [[2, 'AC', 10, 'x'], [2, 'TLE', 5, 'x']]);
+        await assert.rejects(service.getSource('bob', id), { statusCode: 404 });
+
         await Submission.deleteOne({ _id: waiting._id });
         const over = await service.end(ANN, id);
         assert.strictEqual(over.score, Math.round((70 + 20 * 0.8 + 5 + 15) / 2));

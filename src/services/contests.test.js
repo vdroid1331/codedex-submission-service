@@ -305,7 +305,8 @@ const mongoose = require('mongoose');
     await t.test('no AI help with a problem while it is in a contest', async () => {
         let isInInterview = false;
         const help = new HelpService({
-            contestRepository, submissionRepository: new SubmissionRepository(), interviewRepository: { getRunning: async () => isInInterview ? {} : null }
+            contestRepository, submissionRepository: new SubmissionRepository(), interviewRepository: { getRunning: async () => isInInterview ? {} : null },
+            interviewService: { getSource: async () => ({ problems: [{ problemId: A }, { problemId: B }] }) }
         });
         const { id } = await plan();
         assert.deepStrictEqual(await help.check('cat', { problemId: A }), {}, 'before it, that tells nothing');
@@ -315,6 +316,9 @@ const mongoose = require('mongoose');
         const about = { submissionId: submission.id };
         await assert.rejects(help.check('ann', about), { statusCode: 409 });
         await assert.rejects(help.check('cat', { problemId: A }), { statusCode: 409 }, 'not in the contest');
+        await assert.rejects(help.checkInterview('cat', 'interview', A), { statusCode: 409 }, 'no interviewer either');
+        await assert.rejects(help.checkInterview('cat', 'interview'), { statusCode: 409 }, 'one of its problems');
+        await assert.rejects(help.checkInterview('cat', 'interview', 'f'.repeat(24)), { statusCode: 404 });
         await goTo(id, 61);
         await assert.rejects(help.check('ann', about), { statusCode: 409 }, 'not finished yet');
         await jobs.tick();
@@ -330,6 +334,7 @@ const mongoose = require('mongoose');
         assert.deepStrictEqual(await help.check('cat', { problemId: A }), {});
         isInInterview = true;
         await assert.rejects(help.check('cat', { problemId: A }), { statusCode: 409 });
+        assert.strictEqual((await help.checkInterview('cat', 'interview', A)).problems.length, 2);
         isInInterview = false;
         await Submission.updateOne({ _id: submission._id }, { status: 'RUNNING' });
         await assert.rejects(help.check('ann', about), { statusCode: 409 }, 'no verdict yet');
