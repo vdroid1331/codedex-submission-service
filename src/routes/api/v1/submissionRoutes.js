@@ -1,6 +1,6 @@
 const { LANGUAGES, SUBMISSION_STATUSES } = require("codedex-shared/contracts");
 
-const { listSubmissions } = require("../../../controllers/historyController");
+const { getRanking, listSubmissions } = require("../../../controllers/historyController");
 const { createSubmission, getSubmission } = require("../../../controllers/submissionController");
 
 const getSubmissionSchema = {
@@ -28,6 +28,7 @@ async function submissionRoutes(fastify, options) {
     fastify.post('/', { preHandler: fastify.allow('submission:create') }, createSubmission);
     fastify.get('/', { schema: listSubmissionsSchema, preHandler: fastify.allow('submission:read:own') }, listSubmissions);
     fastify.get('/:id', { schema: getSubmissionSchema, preHandler: fastify.allow('submission:read:own') }, getSubmission);
+    fastify.get('/:id/ranking', { schema: getSubmissionSchema, preHandler: fastify.allow('submission:read:own') }, getRanking);
 }
 
 module.exports = submissionRoutes;

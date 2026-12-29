@@ -27,6 +27,10 @@ const submissionSchema = new mongoose.Schema({
     passed: Number,
     total: Number,
     timeMs: Number,
+    memoryKb: Number,
+    // Where the user was when they submitted it, and which day it was there. Missing before version 1.5
+    timeZone: String,
+    day: String,
     message: String,
     // When the first verdict came
     judgedAt: Date,
@@ -45,6 +49,9 @@ submissionSchema.index({ status: 1, updatedAt: 1 });
 // The history of a user, newest first, for one problem or all of them
 submissionSchema.index({ userId: 1, _id: -1 });
 submissionSchema.index({ userId: 1, problemId: 1, _id: -1 });
+
+// The accepted ones of a problem, to compare with
+submissionSchema.index({ problemId: 1, language: 1, status: 1 });
 
 // All of a problem, for admins
 submissionSchema.index({ problemId: 1, _id: -1 });

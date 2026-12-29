@@ -10,8 +10,12 @@ async function getActivity(req, res) {
     return res.send(ok(activity, { pagination }));
 }
 
+async function getRanking(req, res) {
+    return res.send(ok(await this.historyService.getRanking(req.user, req.params.id)));
+}
+
 async function getProgress(req, res) {
     return res.send(ok(await this.historyService.getProgress(req.params.userId)));
 }
 
-module.exports = { listSubmissions, getActivity, getProgress };
+module.exports = { listSubmissions, getActivity, getProgress, getRanking };
