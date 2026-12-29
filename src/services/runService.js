@@ -16,9 +16,9 @@ class RunService {
         this.checkEntry = checkEntry;
     }
 
-    async addRun(user, { problemId, code, language, input, contestId }) {
+    async addRun(user, { problemId, code, language, input, contestId, interviewId }) {
         checkJudgeOpen(await this.readSettings(), 'runs', user, language);
-        const entry = await this.checkEntry(user, { problemId, contestId }, { isRun: true });
+        const entry = await this.checkEntry(user, { problemId, contestId, interviewId }, { isRun: true });
         const problem = await this.fetchProblemDetails(problemId);
         checkTakesCode(problem, problemId, entry);
         const program = toProgram(problem, { language, code });

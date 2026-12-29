@@ -1,4 +1,4 @@
-const { contestProblemInfoSchema } = require('codedex-shared/contracts');
+const { contestProblemInfoSchema, pickedProblemsSchema } = require('codedex-shared/contracts');
 const { NotFoundError, ServiceUnavailableError } = require('codedex-shared/server');
 
 const { problemClient } = require('../config/axiosInstance');
@@ -33,6 +33,17 @@ async function fetchProblem(problemId, path) {
     }
 }
 
+/** Problems at random for an interview. There can be fewer than asked for. */
+async function pickProblems(wanted) {
+    try {
+        const response = await problemClient.post(`${PROBLEM_ADMIN_SERVICE_URL}/internal/problems/pick`, wanted);
+        return pickedProblemsSchema.parse(response.data.data);
+    } catch(error) {
+        logger.error({ err: error }, 'could not pick problems');
+        throw new ServiceUnavailableError('problem service');
+    }
+}
+
 /** Shows the problems of a contest to everyone. Those that are public already stay as they are. */
 async function publishReserved(ids) {
     await problemClient.post(`${PROBLEM_ADMIN_SERVICE_URL}/internal/problems/publish-reserved`, { ids });
@@ -40,6 +51,7 @@ async function publishReserved(ids) {
 
 module.exports = {
     fetchContestProblem,
+    pickProblems,
     publishReserved,
     fetchProblemDetails
 }

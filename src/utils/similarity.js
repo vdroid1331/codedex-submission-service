@@ -7,10 +7,15 @@ extends false final finally float for from func function go if import in instanc
 private protected public raise range return select short sizeof static struct switch template this throw true True False try typedef
 typename typeof undefined unsigned using vector map set void while with yield`.trim().split(/\s+/));
 
+// In SQL, those are in any case
+const SQL_KEYWORDS = new Set('select from where group by having order join left right full inner outer on using with as union all distinct over partition rows range case when then else end in exists not and or is null limit offset values insert update delete'.split(' '));
+
 const COMMON = String.raw`(?<text>"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|(?<number>\b\d[\w.]*)|(?<name>[A-Za-z_]\w*)|(?<sign>[-+*/%<>=!&|^]=|&&|\|\||<<|>>|\+\+|--|->|::|:=|[^\s\w])`;
 // Texts in JavaScript and Go can have line breaks. C++ has no other use for a backtick
 const C_LIKE = new RegExp(String.raw`(?<skip>//[^\n]*|/\*[\s\S]*?\*/|^[ \t]*(?:#include|#define|import|using)\b[^\n]*)|${COMMON.replace('(?<text>', '(?<text>`(?:\\\\.|[^`\\\\])*`|')}`, 'gm');
 const PYTHON = new RegExp(String.raw`(?<skip>#[^\n]*|"""[\s\S]*?"""|'''[\s\S]*?'''|^[ \t]*(?:import|from)\b[^\n]*)|${COMMON}`, 'gm');
+
+const SQL = new RegExp(String.raw`(?<skip>--[^\n]*|/\*[\s\S]*?\*/)|${COMMON}`, 'gm');
 
 /** Tokens in a row that count as one piece. Shorter ones are in every program */
 const PIECE = 10;
@@ -25,11 +30,13 @@ const MAX_MATCHES = 200;
 function toTokens(code, language) {
     const tokens = [];
     let line = 0, from = 0;
-    for(const match of code.matchAll(language === 'PYTHON' ? PYTHON : C_LIKE)) {
+    const isSql = language === 'SQL';
+    const isKeyword = name => isSql ? SQL_KEYWORDS.has(name) : KEYWORDS.has(name);
+    for(const match of (isSql ? code.toLowerCase() : code).matchAll(isSql ? SQL : language === 'PYTHON' ? PYTHON : C_LIKE)) {
         for(; from < match.index; from++) if(code[from] === '\n') line++;
         const { skip, text, number, name, sign } = match.groups;
         if(skip !== undefined) continue;
-        tokens.push({ kind: text ? 'T' : number ? 'N' : name ? (KEYWORDS.has(name) ? name : 'V') : sign, line });
+        tokens.push({ kind: text ? 'T' : number ? 'N' : name ? (isKeyword(name) ? name : 'V') : sign, line });
     }
     return tokens;
 }

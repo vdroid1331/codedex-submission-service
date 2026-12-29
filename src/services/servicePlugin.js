@@ -2,7 +2,7 @@ const { EVALUATION_QUEUE, NOTIFICATION_QUEUE, RUN_QUEUE, SUBMISSION_QUEUE, VALID
 const { createAuditor, createSettingsReader } = require('codedex-shared/server');
 const fastifyPlugin = require('fastify-plugin');
 
-const { fetchContestProblem, fetchProblemDetails, publishReserved } = require('../apis/problemAdminApi');
+const { fetchContestProblem, fetchProblemDetails, pickProblems, publishReserved } = require('../apis/problemAdminApi');
 const { sendToUser } = require('../apis/socketApi');
 const logger = require('../config/logger');
 const redis = require('../config/redisConfig');
@@ -21,6 +21,7 @@ const ContestAdminService = require('./contestAdminService');
 const ContestJobs = require('./contestJobs');
 const { ContestService } = require('./contestService');
 const HistoryService = require('./historyService');
+const InterviewService = require('./interviewService');
 const QueueService = require('./queueService');
 const RatingService = require('./ratingService');
 const RejudgeService = require('./rejudgeService');
@@ -29,14 +30,23 @@ const StandingsService = require('./standingsService');
 const SubmissionService = require('./submissionService');
 
 async function servicePlugin(fastify, options) {
-    const { submissionRepository, adminRepository, contestRepository } = fastify;
+    const { submissionRepository, adminRepository, contestRepository, interviewRepository } = fastify;
     const readSettings = createSettingsReader(redis);
     const audit = createAuditor({ url: AUTH_SERVICE_URL, key: INTERNAL_API_KEY, logger });
 
     const standingsService = new StandingsService({ contestRepository, redis });
     const contestService = new ContestService({ contestRepository, standingsService, fetchContestProblem });
-    const checkEntry = (...args) => contestService.checkEntry(...args);
+    const historyService = new HistoryService({ submissionRepository, getOpenContests: () => contestRepository.getOpenIds() });
+    const interviewService = new InterviewService({
+        interviewRepository,
+        pickProblems,
+        getSolved: async userId => (await historyService.getProgress(userId)).solved,
+        getSecretProblems: () => contestRepository.getOpenProblemIds(),
+        checkNotInContest: (user, problemId) => contestService.checkEntry(user, { problemId })
+    });
+    const checkEntry = (user, code, options) => (code.interviewId ? interviewService : contestService).checkEntry(user, code, options);
     const updateStandings = participantId => standingsService.update(participantId);
+    fastify.decorate('interviewService', interviewService);
     fastify.decorate('contestService', contestService);
     fastify.decorate('ratingService', new RatingService({ contestRepository }));
     fastify.decorate('contestAdminService', new ContestAdminService({ contestRepository, standingsService, fetchContestProblem, queueRatings, audit, notify }));
@@ -54,7 +64,7 @@ async function servicePlugin(fastify, options) {
         checkEntry,
         updateStandings
     }));
-    fastify.decorate('historyService', new HistoryService({ submissionRepository, getOpenContests: () => contestRepository.getOpenIds() }));
+    fastify.decorate('historyService', historyService);
     fastify.decorate('runService', new RunService({ fetchProblemDetails, addRunJob, getRunJob, readSettings, checkEntry }));
 
     const rejudgeService = new RejudgeService({ adminRepository, fetchProblemDetails, addSubmissionJobs: addRejudgeJobs, queueRejudge, audit, updateStandings });

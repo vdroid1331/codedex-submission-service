@@ -1,12 +1,12 @@
 # CodeDex submission service
 
-Accepts submissions, sends them to the evaluator through `SubmissionQueue`, and saves the verdicts that come back through `EvaluationQueue`. It also runs the contests. [codedex-infra](https://github.com/vdroid1331/codedex-infra) explains how to run it with the other services.
+Accepts submissions, sends them to the evaluator through `SubmissionQueue`, and saves the verdicts that come back through `EvaluationQueue`. It also runs the contests and practice interviews. [codedex-infra](https://github.com/vdroid1331/codedex-infra) explains how to run it with the other services.
 
 All routes but `/health`, `/activity`, `/ratings`, and looking at contests and standings need an access token of the [auth service](https://github.com/vdroid1331/codedex-auth-service) in `Authorization: Bearer …`. It decides who the user is. Submissions and runs of others look as if they didn't exist, unless the user has `submission:read:any`.
 
 | Route | What it does |
 |---|---|
-| `POST /api/v1/submissions` | Takes `problemId`, `language` and `code`, and optionally the browser's `timeZone` and a `contestId`. Answers with the submission's id, before it is judged |
+| `POST /api/v1/submissions` | Takes `problemId`, `language` and `code`, and optionally the browser's `timeZone`, and a `contestId` or an `interviewId`. Answers with the submission's id, before it is judged |
 | `GET /api/v1/submissions` | The user's own, newest first, without code. `problemId`, `status` and `language` narrow the list. `page` starts at 1 and `limit` can be up to 100. The answer has a `pagination` object with `page`, `limit`, `total` and `totalPages` |
 | `GET /api/v1/submissions/:id` | The code and the status, and the verdict once there is one |
 | `GET /api/v1/submissions/:id/ranking` | How the time and memory of an accepted submission compare with others: a histogram, and how many percent needed more |
@@ -60,6 +60,23 @@ With `contest:manage`, below `/api/v1/admin`:
 - **Notifications:** participants are told 15 minutes before the start, and about announcements, being disqualified and their new rating. They go to the auth service through `NotificationQueue`.
 - **Ratings** start at 1500 and change like on Codeforces. The changes of a contest are saved before they are applied, so a crash in between can't apply them twice.
 
+## Practice interviews
+
+Below `/api/v1`, and only for the user's own:
+
+| Route | What it does |
+|---|---|
+| `GET /interviews` | In pages, newest first |
+| `POST /interviews` | Starts one. Takes `kind` (`coding` or `sql`), `minutes`, `count`, and optionally `difficulty` and, with `premium:use`, `company` |
+| `GET /interviews/allowance` | How many more can be started, and which one is running |
+| `GET /interviews/:id` | One, with what was solved. Once it is over, also with a score |
+| `POST /interviews/:id/end` | Ends it early |
+
+- **Problems** are random ones that the user hasn't solved, and never from a contest that isn't over.
+- **One at a time:** a unique index allows only one open interview per user, even if two requests come at once.
+- **Free** users can start 3 in 30 days. With premium, there is no limit.
+- **Score:** a solved problem gives 70 of 100 points, up to 20 more for speed, and 10 without a wrong try. For others, passed tests give up to 30. It is computed from the submissions and not stored.
+
 ## Run it
 
 You need Node.js 24, MongoDB and Redis.
@@ -70,7 +87,7 @@ You need Node.js 24, MongoDB and Redis.
 
 Fill in `INTERNAL_API_KEY` in `.env` first, with the same value as in the other services.
 
-`npm run lint` checks the code. `npm test` skips the tests of the admin panel and of contests unless it gets databases **that it may empty**:
+`npm run lint` checks the code. `npm test` skips the tests of the admin panel, of contests and of interviews unless it gets databases **that it may empty**:
 
     TEST_DB_URL=mongodb://127.0.0.1:27017/codedex_submissions_test TEST_REDIS_PORT=6379 npm test
 
@@ -78,7 +95,7 @@ These need all services running, the sample problems, and an access token in `CH
 
 | Command | What it checks |
 |---|---|
-| `npm run verdicts` | 61 programs with known verdicts |
+| `npm run verdicts` | 70 programs with known verdicts |
 | `npm run runs` | Runs on sample tests and on own inputs |
 | `node scripts/recovery.js` | That a submission survives a crash of the evaluator. The file explains how |
 

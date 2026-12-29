@@ -3,6 +3,7 @@
 const { findProblem, judge } = require('./client');
 
 const PROBLEM_TITLE = 'Maximum Subarray';
+const SQL_PROBLEM_TITLE = 'Customers Who Never Ordered';
 
 const cpp = (body) => `class Solution {\npublic:\n    int maxSubArray(vector<int>& nums) {\n${body}\n    }\n};`;
 const java = (body) => `class Solution {\n    public int maxSubArray(int[] nums) {\n${body}\n    }\n}`;
@@ -19,6 +20,8 @@ const kadanePython = 'best, cur = nums[0], 0\nfor x in nums:\n    cur = max(cur 
 const kadaneC = 'int best = nums[0], cur = 0; for (int i = 0; i < numsSize; i++) { cur = cur > 0 ? cur + nums[i] : nums[i]; if (cur > best) best = cur; } return best;';
 const kadaneGo = 'best, cur := nums[0], 0; for _, x := range nums { cur = max(cur + x, x); best = max(best, cur) }; return best';
 const kadaneJavaScript = 'let best = nums[0], cur = 0; for (const x of nums) { cur = Math.max(cur + x, x); best = Math.max(best, cur); } return best;';
+
+const neverOrdered = 'SELECT name FROM customers WHERE NOT EXISTS (SELECT FROM orders WHERE customer_id = customers.id) ORDER BY name;';
 
 /** Programs that are the same in JavaScript and TypeScript. */
 const inBoth = (name, verdict, body, ...passed) => [
@@ -86,6 +89,17 @@ const cases = [
     ['unused variable', 'GO', 'CE', go('x := 1; return 0')],
     ['logs to stderr', 'GO', 'AC', go(`fmt.Fprintln(os.Stderr, "debug"); ${kadaneGo}`)],
 
+    ['correct', 'SQL', 'AC', neverOrdered],
+    ['wrong rows', 'SQL', 'WA', 'SELECT name FROM customers ORDER BY name;', 0],
+    ['wrong name of the column', 'SQL', 'WA', neverOrdered.replace('name', 'name AS customer'), 0],
+    ['syntax error', 'SQL', 'RE', 'SELECT name FORM customers;', 0],
+    ['takes too long', 'SQL', 'TLE', 'SELECT count(*) FROM (SELECT generate_series(1, 1000000000000)) numbers;'],
+    ['uses too much memory', 'SQL', 'MLE', "SELECT length(string_agg(repeat(md5(n::text), 1000), '')) FROM generate_series(1, 20000) n;"],
+    ['runs a program', 'SQL', 'RE', "COPY customers TO PROGRAM 'id';", 0],
+    ['reads a file', 'SQL', 'RE', "SELECT pg_read_file('/etc/passwd');", 0],
+    // Every test has a database of its own
+    ['drops the tables', 'SQL', 'AC', `CREATE TEMP TABLE answer AS ${neverOrdered} DROP TABLE orders, customers; TABLE answer;`],
+
     ['single quotes in code', 'PYTHON', 'AC', python(`s = 'it"s $(whoami) \`id\`'\n${kadanePython}`)],
     ['prints forever', 'PYTHON', 'RE', python('while True: print("x" * 1000)')],
     ['fork bomb', 'PYTHON', 'TLE', python('import os\nwhile True:\n    try: os.fork()\n    except OSError: pass')],
@@ -99,10 +113,10 @@ const cases = [
 ];
 
 async function main() {
-    const problem = await findProblem(PROBLEM_TITLE);
+    const [problem, sqlProblem] = [await findProblem(PROBLEM_TITLE), await findProblem(SQL_PROBLEM_TITLE)];
 
     const results = await Promise.all(cases.map(async ([name, language, expected, code, passed]) => {
-        const result = await judge(problem._id, language, code);
+        const result = await judge((language === 'SQL' ? sqlProblem : problem)._id, language, code);
         const ok = result.status === expected && (passed === undefined || result.passed === passed);
         console.log(`${ok ? 'ok  ' : 'FAIL'} ${language.padEnd(10)} ${name}: ${result.status} (${result.passed}/${result.total}, ${result.timeMs} ms)`);
         if(!ok) console.log(`     expected ${expected}. ${result.message}`);

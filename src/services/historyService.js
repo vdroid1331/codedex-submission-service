@@ -67,8 +67,8 @@ class HistoryService {
     }
 }
 
-function toSummary({ id, problemId, contestId, language, status, passed, total, timeMs, memoryKb, createdAt }) {
-    return { submissionId: id, problemId, language, status, passed, total, timeMs, memoryKb, createdAt: createdAt.toISOString(), contestId };
+function toSummary({ id, problemId, contestId, interviewId, language, status, passed, total, timeMs, memoryKb, createdAt }) {
+    return { submissionId: id, problemId, language, status, passed, total, timeMs, memoryKb, createdAt: createdAt.toISOString(), contestId, interviewId };
 }
 
 module.exports = HistoryService;

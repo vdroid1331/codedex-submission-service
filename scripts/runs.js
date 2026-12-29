@@ -41,7 +41,16 @@ const checks = {
     }
 };
 
+async function checkSql() {
+    const { _id } = await findProblem('Customers Who Never Ordered');
+    const { cases } = await run(_id, 'SQL', 'SELECT * FROM t;', "CREATE TABLE t AS SELECT 1 AS a, NULL AS b, 'x,y' AS c;");
+    assert.deepStrictEqual([cases[0].output, cases[0].memoryKb], ['a,b,c\n1,NULL,"x,y"\n', undefined]);
+    const broken = await run(_id, 'SQL', 'SELECT 1;', 'CREATE TABEL t;');
+    assert.match(broken.cases[0].error, /The tables could not be made/);
+}
+
 async function main() {
+    checks['a query on tables of the user'] = checkSql;
     const problem = await findProblem('Maximum Subarray');
     const results = await Promise.all(Object.entries(checks).map(async ([name, check]) => {
         try {

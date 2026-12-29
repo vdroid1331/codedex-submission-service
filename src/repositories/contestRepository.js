@@ -79,6 +79,11 @@ class ContestRepository {
         return (await Contest.find({ isPublished: true, finishedAt: { $exists: false }, startsAt: { $lte: new Date() } }).select('_id').lean()).map(({ _id }) => String(_id));
     }
 
+    /** The ids of the problems in those. */
+    getOpenProblemIds() {
+        return Contest.distinct('problems.problemId', { isPublished: true, finishedAt: { $exists: false }, startsAt: { $lte: new Date() } });
+    }
+
     findRunningWith(problemId, now) {
         return Contest.find({ isPublished: true, startsAt: { $lte: now }, endsAt: { $gt: now }, 'problems.problemId': problemId }).lean();
     }
