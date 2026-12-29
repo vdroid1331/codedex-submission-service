@@ -2,7 +2,7 @@ const { createRunSchema } = require('codedex-shared/contracts');
 const { parseBody } = require('codedex-shared/server');
 
 async function createRun(req, res) {
-    const response = await this.runService.addRun({ ...parseBody(createRunSchema, req.body), userId: req.user.id });
+    const response = await this.runService.addRun(req.user, parseBody(createRunSchema, req.body));
     return res.status(202).send({
         error: {},
         data: response,

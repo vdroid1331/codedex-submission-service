@@ -5,11 +5,11 @@ const { withRequestId } = require('codedex-shared/server');
 const logger = require('../config/logger');
 const redisConnection = require('../config/redisConfig');
 
-function evaluationWorker(queue, submissionService) {
+function evaluationWorker(queue, { submissionService, rejudgeService }) {
     const worker = new Worker(queue, async job => {
         if (job.name === EVALUATION_JOB) {
             const result = evaluationJobSchema.parse(job.data);
-            await withRequestId(result.requestId, () => submissionService.completeSubmission(result));
+            await withRequestId(result.requestId, () => result.rejudgeId ? rejudgeService.complete(result) : submissionService.completeSubmission(result));
         }
     }, {
         connection: redisConnection
