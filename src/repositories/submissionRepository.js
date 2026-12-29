@@ -74,6 +74,14 @@ class SubmissionRepository {
         ]);
     }
 
+    /** [{ _id: problemId, accepted, total }]. Without contests, whose results can still be a secret. */
+    async getAcceptance(problemIds) {
+        return this.submissionModel.aggregate([
+            { $match: { problemId: { $in: problemIds }, status: { $nin: UNJUDGED }, contestId: { $exists: false } } },
+            { $group: { _id: '$problemId', accepted: { $sum: { $cond: [{ $eq: ['$status', 'AC'] }, 1, 0] } }, total: { $sum: 1 } } }
+        ]);
+    }
+
     async markRunning(id) {
         await this.submissionModel.updateOne({ _id: id, status: 'PENDING' }, { status: 'RUNNING' });
     }

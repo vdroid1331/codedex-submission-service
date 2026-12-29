@@ -6,6 +6,8 @@ const rank = require('../utils/ranking');
 const toStreaks = require('../utils/streaks');
 const toPagination = require('../utils/toPagination');
 
+const ACCEPTANCE_TTL_MS = 60 * 1000;
+const MAX_REMEMBERED = 10000;
 const YEAR_MS = 366 * 24 * 60 * 60 * 1000;
 
 /** What a user has submitted so far. */
@@ -13,6 +15,20 @@ class HistoryService {
     constructor({ submissionRepository, getOpenContests }) {
         this.submissionRepository = submissionRepository;
         this.getOpenContests = getOpenContests;
+        this.acceptance = new Map();
+    }
+
+    /** How many submissions of these problems were accepted. Counted again after a minute, because every list of problems asks. */
+    async getAcceptance(problemIds) {
+        const now = Date.now();
+        const old = problemIds.filter(id => !(this.acceptance.get(id)?.until > now));
+        if(old.length > 0) {
+            const counts = new Map((await this.submissionRepository.getAcceptance(old)).map(({ _id, accepted, total }) => [_id, { accepted, total }]));
+            if(this.acceptance.size > MAX_REMEMBERED) this.acceptance.clear();
+            for(const id of old) this.acceptance.set(id, { until: now + ACCEPTANCE_TTL_MS, counts: counts.get(id) });
+        }
+        // Another request can have emptied it while this one was counting
+        return Object.fromEntries(problemIds.map(id => [id, this.acceptance.get(id)?.counts]).filter(([, counts]) => counts));
     }
 
     /** Pages start at 1. */

@@ -58,6 +58,15 @@ test('streaks and rankings from the database', { skip: !hasDatabases && 'set TES
     const service = new HistoryService({ submissionRepository: new SubmissionRepository(), getOpenContests: async () => ['running'] });
     const add = fields => Submission.create({ userId: 'me', problemId: 'p', language: 'CPP', code: 'c', status: 'AC', timeMs: 50, timeZone: 'Asia/Kolkata', ...fields });
 
+    await t.test('acceptance counts what is judged, but not in contests', async () => {
+        for(const fields of [{}, { status: 'WA' }, { status: 'CE' }, { status: 'PENDING' }, { contestId: 'running' }]) await add({ problemId: 'q', ...fields });
+        const expected = { q: { accepted: 1, total: 3 } };
+        assert.deepStrictEqual(await service.getAcceptance(['q', 'nobody']), expected);
+        await add({ problemId: 'q' });
+        assert.deepStrictEqual(await service.getAcceptance(['q']), expected, 'remembered for a while');
+        await Submission.deleteMany({ problemId: 'q' });
+    });
+
     const today = dayIn('Asia/Kolkata');
     const yesterday = new Date(Date.parse(today) - 86400000).toISOString().slice(0, 10);
     await add({ day: yesterday, language: 'PYTHON' });
