@@ -9,6 +9,7 @@ function watchSubmissions(submissionService) {
     const events = new QueueEvents(SUBMISSION_QUEUE, { connection: { host: REDIS_HOST, port: REDIS_PORT, maxRetriesPerRequest: null } });
 
     events.on('active', async ({ jobId }) => {
+        if(!/^[0-9a-f]{24}$/.test(jobId)) return; // judged again: it keeps its verdict for now
         try {
             await submissionService.startSubmission(jobId);
         } catch(error) {

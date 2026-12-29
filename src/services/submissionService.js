@@ -1,30 +1,34 @@
 const { isJudged } = require('codedex-shared/contracts');
-const { BadRequestError, currentRequestId, NotFoundError } = require('codedex-shared/server');
+const { BadRequestError, hasPermission, NotFoundError } = require('codedex-shared/server');
 
 const logger = require('../config/logger');
 const { mayRead } = require('../utils/access');
-const addDriverCode = require('../utils/driverCode');
+const { checkJudgeOpen, checkNotArchived } = require('../utils/judgeOpen');
+const { toJob, toProgram } = require('../utils/submissionJob');
 
 const STUCK_AFTER_MS = 2 * 60 * 1000;
 const MAX_RECOVERIES = 3;
 
 class SubmissionService {
-    constructor({ submissionRepository, fetchProblemDetails, addSubmissionJob, retryLostJob, sendToUser }) {
+    constructor({ submissionRepository, fetchProblemDetails, addSubmissionJob, retryLostJob, sendToUser, readSettings }) {
         this.submissionRepository = submissionRepository;
         this.fetchProblemDetails = fetchProblemDetails;
         this.addSubmissionJob = addSubmissionJob;
         this.retryLostJob = retryLostJob;
         this.sendToUser = sendToUser;
+        this.readSettings = readSettings;
     }
 
-    async addSubmission({ userId, problemId, code, language }) {
+    async addSubmission(user, { problemId, code, language }) {
+        checkJudgeOpen(await this.readSettings(), 'submissions', user, language);
         const problem = await this.fetchProblemDetails(problemId);
-        const program = addDriverCode(problem, language, code);
+        checkNotArchived(problem);
+        const program = toProgram(problem, { language, code });
         if(problem.testCount === 0) {
             throw new BadRequestError('This problem has no test cases');
         }
 
-        const submission = await this.submissionRepository.createSubmission({ userId, problemId, code, language });
+        const submission = await this.submissionRepository.createSubmission({ userId: user.id, problemId, code, language });
         try {
             await this.addSubmissionJob(toJob(submission, problem, program));
         } catch(error) {
@@ -46,7 +50,7 @@ class SubmissionService {
     async recoverStuck() {
         const stuck = await this.submissionRepository.findStuck(new Date(Date.now() - STUCK_AFTER_MS));
         for(const submission of stuck) {
-            const { id: submissionId, problemId, language, code } = submission;
+            const { id: submissionId, problemId } = submission;
             try {
                 if(!await this.retryLostJob(submissionId)) continue; // still in a queue
 
@@ -58,7 +62,7 @@ class SubmissionService {
                 }
                 await this.submissionRepository.countRecovery(submissionId);
                 const problem = await this.fetchProblemDetails(problemId);
-                await this.addSubmissionJob(toJob(submission, problem, addDriverCode(problem, language, code)));
+                await this.addSubmissionJob(toJob(submission, problem, toProgram(problem, submission)));
                 logger.warn({ submissionId }, 'queued a stuck submission again');
             } catch(error) {
                 // The next check tries again, until there have been MAX_RECOVERIES
@@ -72,7 +76,10 @@ class SubmissionService {
         if(!submission || !mayRead(user, submission.userId)) {
             throw new NotFoundError('Submission', submissionId);
         }
-        return { ...toResult(submission), code: submission.code, createdAt: submission.createdAt.toISOString() };
+        return {
+            ...toResult(submission), code: submission.code, createdAt: submission.createdAt.toISOString(),
+            ...(hasPermission(user, 'submission:read:any') && { userId: submission.userId })
+        };
     }
 
     /**
@@ -99,18 +106,6 @@ class SubmissionService {
             logger.warn({ err: error, submissionId }, 'could not push the result');
         }
     }
-}
-
-function toJob(submission, problem, program) {
-    return {
-        submissionId: submission.id,
-        userId: submission.userId,
-        language: submission.language,
-        ...program,
-        problemId: submission.problemId,
-        problemVersion: problem.version,
-        requestId: currentRequestId()
-    };
 }
 
 /** What the browser gets while it waits. It has the code already. */

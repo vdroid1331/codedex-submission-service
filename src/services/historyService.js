@@ -1,3 +1,5 @@
+const toPagination = require('../utils/toPagination');
+
 const YEAR_MS = 366 * 24 * 60 * 60 * 1000;
 
 /** What a user has submitted so far. */
@@ -39,8 +41,6 @@ class HistoryService {
         };
     }
 }
-
-const toPagination = (page, limit, total) => ({ page, limit, total, totalPages: Math.ceil(total / limit) });
 
 function toSummary({ id, problemId, language, status, passed, total, timeMs, createdAt }) {
     return { submissionId: id, problemId, language, status, passed, total, timeMs, createdAt: createdAt.toISOString() };

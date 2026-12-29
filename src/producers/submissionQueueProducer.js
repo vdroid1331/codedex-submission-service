@@ -12,6 +12,24 @@ async function addSubmissionJob(payload) {
     });
 }
 
+/** After everything that users are waiting for: jobs without a priority go first. */
+const LOW_PRIORITY = 10;
+
+/** For submissions that already have a verdict. */
+async function addRejudgeJobs(payloads) {
+    await submissionQueue.addBulk(payloads.map(payload => ({
+        name: SUBMISSION_JOB,
+        data: submissionJobSchema.parse(payload),
+        opts: {
+            jobId: `${payload.submissionId}-${payload.rejudgeId}`,
+            priority: LOW_PRIORITY,
+            attempts: 3,
+            backoff: { type: 'exponential', delay: 1000 },
+            removeOnComplete: { count: 1000 }
+        }
+    })));
+}
+
 // Anything else means that the job is over, or that there is none
 const WAITING = ['waiting', 'active', 'delayed', 'prioritized', 'waiting-children'];
 
@@ -38,4 +56,4 @@ async function retryLostJob(submissionId) {
     return true;
 }
 
-module.exports = { addSubmissionJob, retryLostJob };
+module.exports = { addRejudgeJobs, addSubmissionJob, retryLostJob };

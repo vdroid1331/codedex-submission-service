@@ -65,7 +65,7 @@ class SubmissionRepository {
     async saveResult(id, { status, passed, total, timeMs, message }) {
         return this.submissionModel.findOneAndUpdate(
             { _id: id, status: { $in: UNJUDGED } },
-            { status, passed, total, timeMs, message },
+            { status, passed, total, timeMs, message, judgedAt: new Date() },
             { returnDocument: 'after', runValidators: true }
         );
     }

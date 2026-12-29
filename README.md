@@ -15,6 +15,17 @@ All routes but `/health` and `/activity` need an access token of the [auth servi
 | `GET /internal/users/:id/progress` | For the problem service: which problems the user solved or tried |
 | `GET /health` | Whether MongoDB and Redis can be reached |
 
+These are for the admin panel, below `/api/v1/admin`. Changes are written to the audit log of the auth service first, and don't happen if that fails:
+
+| Route | Permission | What it does |
+|---|---|---|
+| `GET /submissions` | `submission:read:any` | Submissions of everyone, by user, problem, verdict, language and date |
+| `POST /submissions/:id/rejudge` | `submission:rejudge` | Judges one again |
+| `GET /rejudges/count`, `POST /rejudges`, `GET /rejudges` | `submission:rejudge` | Counts what would be judged again for a problem, does it, and shows how far it is |
+| `GET /stats` | `queue:manage` | The numbers of the dashboard |
+| `GET /queues`, `POST /queues/:name/pause`, `/resume`, `/retry` | `queue:manage` | The queues and evaluators |
+| `GET /queues/:name/failed`, `POST /queues/:name/jobs/:jobId/retry` | `queue:manage` | Failed jobs and their errors |
+
 ## Run it
 
 You need Node.js 24, MongoDB and Redis.
@@ -25,7 +36,11 @@ You need Node.js 24, MongoDB and Redis.
 
 Fill in `INTERNAL_API_KEY` in `.env` first, with the same value as in the other services.
 
-`npm test` and `npm run lint` check the code. These need all services running, the sample problems, and an access token in `CHECK_TOKEN`: `npm run --silent cli -- check-token` in the auth service prints one.
+`npm run lint` checks the code. `npm test` skips the tests of the admin panel unless it gets databases **that it may empty**:
+
+    TEST_DB_URL=mongodb://127.0.0.1:27017/codedex_submissions_test TEST_REDIS_PORT=6379 npm test
+
+These need all services running, the sample problems, and an access token in `CHECK_TOKEN`: `npm run --silent cli -- check-token` in the auth service prints one.
 
 | Command | What it checks |
 |---|---|
@@ -37,4 +52,5 @@ Fill in `INTERNAL_API_KEY` in `.env` first, with the same value as in the other 
 
 - A submission is saved first and then queued. Every minute, submissions that have had no verdict for two minutes and are in no queue are queued again, up to three times.
 - Only the first verdict of a submission is saved. If a job runs twice, the second result is ignored.
+- Judging again has a lower priority than new submissions. The old verdict stays until there is a new one, and also if the judge fails.
 - `PENDING` means waiting, `RUNNING` means that the evaluator has started.

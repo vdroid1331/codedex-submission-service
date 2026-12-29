@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 
-const { submissionDetailsSchema, submissionJobSchema, submissionResultSchema } = require('codedex-shared/contracts');
+const { DEFAULT_SETTINGS, submissionDetailsSchema, submissionJobSchema, submissionResultSchema } = require('codedex-shared/contracts');
 
 const SubmissionService = require('./submissionService');
 
@@ -15,6 +15,8 @@ const PROBLEM = {
 };
 const REQUEST = { userId: 'user', problemId: 'problem', code: 'line 1\nline 2', language: 'CPP' };
 
+const OWNER = { id: 'user', permissions: ['submission:create', 'submission:read:own'] };
+
 function createService(overrides = {}) {
     const calls = { jobs: [], pushed: [], recovered: [] };
     const service = new SubmissionService({
@@ -24,6 +26,7 @@ function createService(overrides = {}) {
             findStuck: async () => [{ id: 's1', ...REQUEST, recoveries: 0 }],
             countRecovery: async id => calls.recovered.push(id)
         },
+        readSettings: async () => DEFAULT_SETTINGS,
         retryLostJob: async () => true,
         fetchProblemDetails: async () => PROBLEM,
         addSubmissionJob: async job => calls.jobs.push(job),
@@ -35,7 +38,7 @@ function createService(overrides = {}) {
 
 test('queues the solution inside the driver code, with its position', async () => {
     const { service, calls } = createService();
-    const result = await service.addSubmission(REQUEST);
+    const result = await service.addSubmission(OWNER, REQUEST);
     const [job] = calls.jobs;
     submissionJobSchema.parse(job);
     const lines = job.code.split('\n');
@@ -48,9 +51,9 @@ test('queues the solution inside the driver code, with its position', async () =
 
 test('refuses a language or problem that cannot be judged', async () => {
     const { service, calls } = createService();
-    await assert.rejects(service.addSubmission({ ...REQUEST, language: 'JAVA' }), { statusCode: 400 });
+    await assert.rejects(service.addSubmission(OWNER, { ...REQUEST, language: 'JAVA' }), { statusCode: 400 });
     const untested = createService({ fetchProblemDetails: async () => ({ ...PROBLEM, testCount: 0 }) });
-    await assert.rejects(untested.service.addSubmission(REQUEST), { statusCode: 400 });
+    await assert.rejects(untested.service.addSubmission(OWNER, REQUEST), { statusCode: 400 });
     assert.strictEqual(calls.jobs.length, 0);
 });
 
@@ -71,7 +74,7 @@ test('a failed push does not fail the job, but a failed save does', async () => 
 
 test('a submission that could not be queued is kept for later', async () => {
     const { service } = createService({ addSubmissionJob: async () => { throw new Error('offline'); } });
-    assert.strictEqual((await service.addSubmission(REQUEST)).status, 'PENDING');
+    assert.strictEqual((await service.addSubmission(OWNER, REQUEST)).status, 'PENDING');
 });
 
 test('a second verdict is ignored', async () => {
@@ -108,9 +111,23 @@ test('user A cannot see a submission of user B, but a moderator can', async () =
     const user = (id, ...permissions) => ({ id, permissions: ['submission:read:own', ...permissions] });
     const own = submissionDetailsSchema.parse(await service.getResultFor(user('B'), 's1'));
     assert.deepStrictEqual([own.status, own.code], ['AC', REQUEST.code]);
-    assert.strictEqual((await service.getResultFor(user('M', 'submission:read:any'), 's1')).status, 'AC');
+    assert.ok(!('userId' in own));
+    const seen = await service.getResultFor(user('M', 'submission:read:any'), 's1');
+    assert.deepStrictEqual([seen.status, seen.userId], ['AC', 'B']);
 
     const refusal = await service.getResultFor(user('A'), 's1').catch(error => error);
     const missing = await service.getResultFor(user('A'), 's2').catch(error => error);
     assert.deepStrictEqual([refusal.statusCode, refusal.name], [404, missing.name], 'it looks the same as one that does not exist');
+});
+
+test('nothing is taken that an admin turned off, or for an archived problem', async () => {
+    const refused = async (settings, statusCode, overrides) => {
+        const { service, calls } = createService({ readSettings: async () => ({ ...DEFAULT_SETTINGS, ...settings }), ...overrides });
+        await assert.rejects(service.addSubmission(OWNER, REQUEST), { statusCode });
+        assert.strictEqual(calls.jobs.length, 0);
+    };
+    await refused({ submissions: false }, 503);
+    await refused({ maintenance: true }, 503);
+    await refused({ languages: ['JAVA'] }, 400);
+    await refused({}, 409, { fetchProblemDetails: async () => ({ ...PROBLEM, isArchived: true }) });
 });

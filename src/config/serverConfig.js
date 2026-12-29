@@ -11,5 +11,7 @@ module.exports = loadEnv({
     PROBLEM_ADMIN_SERVICE_URL: envTypes.url().default('http://localhost:3000'),
     SOCKET_SERVICE_URL: envTypes.url().default('http://localhost:3003'),
     AUTH_SERVICE_URL: envTypes.url().default('http://localhost:3004'),
-    INTERNAL_API_KEY: envTypes.internalKey()
+    INTERNAL_API_KEY: envTypes.internalKey(),
+    /** Behind the gateway, the address of a user is in a header */
+    TRUST_PROXY: envTypes.text().default('false').transform(value => value === 'true')
 });
