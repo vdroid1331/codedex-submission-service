@@ -7,7 +7,8 @@ const assert = require('node:assert');
 test('contests', { skip: !hasDatabases && 'set TEST_DB_URL and TEST_REDIS_PORT' }, async t => {
     const { NotFoundError } = require('codedex-shared/server');
     const Redis = require('ioredis');
-    const mongoose = require('mongoose');
+    const { matchSourceSchema } = require('codedex-shared/contracts');
+const mongoose = require('mongoose');
 
     const Contest = require('../models/contestModel');
     const Participant = require('../models/participantModel');
@@ -265,6 +266,9 @@ test('contests', { skip: !hasDatabases && 'set TEST_DB_URL and TEST_REDIS_PORT' 
         assert.deepStrictEqual([pagination.total, matches[0].label, matches[0].users.map(({ username }) => username)], [1, 'A', ['ANN', 'BOB']]);
         await assert.rejects(admin.startRatings(ADMIN, id), { statusCode: 409 });
         const { solutions } = await admin.getMatch(id, matches[0].id);
+        const source = matchSourceSchema.parse(await admin.getMatchSource(id, matches[0].id));
+        assert.deepStrictEqual(source.codes, solutions.map(({ code }) => code));
+        assert.ok(matches[0].users.every(({ username, userId }) => !JSON.stringify(source).includes(username) && !JSON.stringify(source).includes(userId)), 'no names');
         assert.ok(solutions[0].code.includes('nums') && solutions[1].lines.length >= 10);
 
         const decide = (disqualify, reason = 'Copied') => admin.decideMatch(ADMIN, id, matches[0].id, { disqualify, reason });

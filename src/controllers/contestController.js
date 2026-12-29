@@ -76,6 +76,9 @@ const admin = {
     async getMatch(request) {
         return ok(await this.contestAdminService.getMatch(request.params.id, request.params.matchId));
     },
+    async getMatchSource(request) {
+        return ok(await this.contestAdminService.getMatchSource(request.params.id, request.params.matchId));
+    },
     async decideMatch(request) {
         const { id, matchId } = request.params;
         return ok(await this.contestAdminService.decideMatch(userOf(request), id, matchId, parseBody(decideMatchSchema, request.body)));
