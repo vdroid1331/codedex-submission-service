@@ -8,12 +8,14 @@ const cpp = (body) => `class Solution {\npublic:\n    int maxSubArray(vector<int
 const java = (body) => `class Solution {\n    public int maxSubArray(int[] nums) {\n${body}\n    }\n}`;
 const python = (body) => `class Solution:\n    def maxSubArray(self, nums):\n${body.split('\n').map(line => `        ${line}`).join('\n')}`;
 
+const c = (body) => `int maxSubArray(int* nums, int numsSize) {\n${body}\n}`;
 const javascript = (body) => `function maxSubArray(nums) {\n${body}\n}`;
 const typescript = (body) => `function maxSubArray(nums: number[]): number {\n${body}\n}`;
 
 const kadaneCpp = 'int best = nums[0], cur = 0; for (int x : nums) { cur = max(cur + x, x); best = max(best, cur); } return best;';
 const kadaneJava = 'int best = nums[0], cur = 0; for (int x : nums) { cur = Math.max(cur + x, x); best = Math.max(best, cur); } return best;';
 const kadanePython = 'best, cur = nums[0], 0\nfor x in nums:\n    cur = max(cur + x, x)\n    best = max(best, cur)\nreturn best';
+const kadaneC = 'int best = nums[0], cur = 0; for (int i = 0; i < numsSize; i++) { cur = cur > 0 ? cur + nums[i] : nums[i]; if (cur > best) best = cur; } return best;';
 const kadaneJavaScript = 'let best = nums[0], cur = 0; for (const x of nums) { cur = Math.max(cur + x, x); best = Math.max(best, cur); } return best;';
 
 /** Programs that are the same in JavaScript and TypeScript. */
@@ -61,6 +63,14 @@ const cases = [
     ...inBoth('logs to stderr', 'AC', `console.error("debug"); ${kadaneJavaScript}`),
     // Types can't just be removed from this
     ['has an enum', 'TYPESCRIPT', 'AC', `enum Start { Zero }\n${typescript(kadaneJavaScript.replace('cur = 0', 'cur: number = Start.Zero'))}`],
+
+    ['correct', 'C', 'AC', c(kadaneC)],
+    ['passes only test 1', 'C', 'WA', c('return 6;'), 1],
+    ['infinite loop', 'C', 'TLE', c('volatile int x = 0; while (true) x = x + 1; return 0;')],
+    ['uses too much memory', 'C', 'MLE', c('while (true) memset(malloc(1 << 20), 1, 1 << 20); return 0;')],
+    ['crashes', 'C', 'RE', c('volatile int* nothing = NULL; return *nothing;')],
+    ['syntax error', 'C', 'CE', c('return 0')],
+    ['logs to stderr', 'C', 'AC', c(`fprintf(stderr, "debug"); ${kadaneC}`)],
 
     ['single quotes in code', 'PYTHON', 'AC', python(`s = 'it"s $(whoami) \`id\`'\n${kadanePython}`)],
     ['prints forever', 'PYTHON', 'RE', python('while True: print("x" * 1000)')],
