@@ -133,6 +133,12 @@ class ContestAdminService {
         };
     }
 
+    /** For the AI service: only the code, so that nobody's name gets to a model. */
+    async getMatchSource(id, matchId) {
+        const { problemId, language, similarity, solutions } = await this.getMatch(id, matchId);
+        return { problemId, language, similarity, codes: solutions.map(({ code }) => code) };
+    }
+
     /** Can be decided again, until the ratings depend on it. */
     async decideMatch(user, id, matchId, { disqualify, reason }) {
         const contest = await this.#read(id);
