@@ -30,7 +30,9 @@ test('contests', { skip: !hasDatabases && 'set TEST_DB_URL and TEST_REDIS_PORT' 
     // Not the database that other test files empty at the same time
     const redis = new Redis({ host: '127.0.0.1', port: Number(process.env.TEST_REDIS_PORT), db: 1 });
     const contestRepository = new ContestRepository();
-    const calls = { audit: [], compare: [], ratings: [], published: [] };
+    const calls = { audit: [], compare: [], ratings: [], published: [], told: [] };
+    const tell = async (userIds, { kind, reason = '' }) => calls.told.push([kind, ...(await userIds).sort(), reason].join(' ').trim());
+    const sendNotifications = events => Promise.all(events.map(({ userIds, content }) => tell(userIds, content)));
     const problems = new Map();
     const fetchContestProblem = async id => {
         if(!problems.has(id)) throw new NotFoundError('Problem', id);
@@ -39,11 +41,11 @@ test('contests', { skip: !hasDatabases && 'set TEST_DB_URL and TEST_REDIS_PORT' 
     const standingsService = new StandingsService({ contestRepository, redis });
     const contests = new ContestService({ contestRepository, standingsService, fetchContestProblem });
     const admin = new ContestAdminService({
-        contestRepository, standingsService, fetchContestProblem, queueRatings: async id => calls.ratings.push(id), audit: async ({ action }) => calls.audit.push(action)
+        contestRepository, standingsService, fetchContestProblem, queueRatings: async id => calls.ratings.push(id), audit: async ({ action }) => calls.audit.push(action), notify: tell
     });
     const jobs = new ContestJobs({
         contestRepository, standingsService, fetchProblemDetails: async () => ({ codeStubs: [] }), publishReserved: async ids => calls.published.push(...ids),
-        queueCompare: async id => calls.compare.push(id), queueRatings: async id => calls.ratings.push(id)
+        queueCompare: async id => calls.compare.push(id), queueRatings: async id => calls.ratings.push(id), sendNotifications
     });
 
     t.before(async () => {
@@ -203,6 +205,7 @@ test('contests', { skip: !hasDatabases && 'set TEST_DB_URL and TEST_REDIS_PORT' 
         assert.deepStrictEqual([isFrozen, rows[0].points], [false, 100], 'the freeze has moved, too');
         await admin.announce(ADMIN, contest.id, { text: 'More time' });
         assert.strictEqual((await contests.get(undefined, contest.id)).announcements[0].text, 'More time');
+        assert.deepStrictEqual(calls.told, ['announcement ann']);
     });
 
     const code = names => `def f(${names[0]}):
@@ -215,6 +218,20 @@ test('contests', { skip: !hasDatabases && 'set TEST_DB_URL and TEST_REDIS_PORT' 
         else:
             ${names[1]}[${names[2]}] = [${names[3]}, ${names[2]}]
     return sorted(${names[1]}.values(), key=lambda x: str(x))`;
+
+    await t.test('participants are reminded once, and again if the start moves', async () => {
+        const { id } = await plan();
+        for(const who of [ann, bob]) await contests.register(who, id);
+        await jobs.tick();
+        assert.deepStrictEqual(calls.told, [], 'it is tomorrow');
+        await goTo(id, -10);
+        await jobs.tick();
+        await jobs.tick();
+        assert.deepStrictEqual(calls.told, ['contest-soon ann bob']);
+        await goTo(id, -14);
+        await jobs.tick();
+        assert.strictEqual(calls.told.length, 2);
+    });
 
     await t.test('from the end to the ratings', async () => {
         const { id } = await plan();
@@ -250,12 +267,15 @@ test('contests', { skip: !hasDatabases && 'set TEST_DB_URL and TEST_REDIS_PORT' 
         await decide(['bob']);
         assert.deepStrictEqual(short(await standings(id)).map(([, name]) => name), ['dan', 'ann', 'cat']);
         assert.deepStrictEqual([(await contests.get(bob, id)).disqualified, (await contests.get(ann, id)).disqualified], ['Copied', undefined]);
+        assert.deepStrictEqual(calls.told, ['disqualified ann Copied', 'disqualified bob Copied', 'disqualified ann'], 'nothing new for bob');
+        calls.told.length = 0;
 
         await admin.startRatings(ADMIN, id);
         await assert.rejects(admin.startRatings(ADMIN, id), { statusCode: 409 });
         await assert.rejects(decide([]), { statusCode: 409 });
         assert.deepStrictEqual(calls.ratings, [id]);
         await jobs.rate(id);
+        assert.deepStrictEqual(calls.told.sort(), ['rating ann', 'rating cat', 'rating dan']);
         // As after a crash in between
         await Contest.updateOne({ _id: id }, { ratings: 'running' });
         await jobs.rate(id);

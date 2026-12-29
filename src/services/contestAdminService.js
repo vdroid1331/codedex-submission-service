@@ -11,12 +11,13 @@ const DEFAULT_START_MS = 7 * 24 * 60 * MINUTE_MS;
 
 /** What organizers do. Every change is written to the audit log first. */
 class ContestAdminService {
-    constructor({ contestRepository, standingsService, fetchContestProblem, queueRatings, audit }) {
+    constructor({ contestRepository, standingsService, fetchContestProblem, queueRatings, audit, notify }) {
         this.contestRepository = contestRepository;
         this.standingsService = standingsService;
         this.fetchContestProblem = fetchContestProblem;
         this.queueRatings = queueRatings;
         this.audit = audit;
+        this.notify = notify;
     }
 
     async list({ page, limit }) {
@@ -109,6 +110,7 @@ class ContestAdminService {
         await this.audit({ actorId: user.id, action: 'contest.announce', target: `contest:${id}`, after: { text }, ip: user.ip });
         const isFree = { [`announcements.${MAX_ANNOUNCEMENTS - 1}`]: { $exists: false } };
         if(!await this.contestRepository.updateContest(id, isFree, { $push: { announcements: { text, at: new Date() } } })) throw full;
+        this.notify(this.contestRepository.getParticipantIds(id), { kind: 'announcement', contestId: id, title: contest.title, text });
         return this.get(id);
     }
 
@@ -147,7 +149,11 @@ class ContestAdminService {
         for(const userId of match.userIds) {
             // There can be other matches with the same user
             const other = await this.contestRepository.findDisqualifying(id, userId);
+            const before = await this.contestRepository.findParticipant(id, userId, 'official');
             await this.contestRepository.setDisqualified(id, userId, other?.reason);
+            if(Boolean(before?.disqualified) !== Boolean(other)) {
+                this.notify([userId], { kind: 'disqualified', contestId: id, title: contest.title, ...(other && { reason: other.reason }) });
+            }
         }
         await this.standingsService.rebuild(contest);
         return this.getMatch(id, matchId);

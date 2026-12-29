@@ -8,19 +8,29 @@ const { findMatches } = require('../utils/similarity');
 /** A submission from the last moment may still be on its way to the database. */
 const GRACE_MS = 3000;
 
-/** What happens after a contest, in the background. Everything can be started again after a crash. */
+const REMIND_BEFORE_MS = 15 * 60 * 1000;
+
+/** What happens around a contest, in the background. Everything can be started again after a crash. */
 class ContestJobs {
-    constructor({ contestRepository, standingsService, fetchProblemDetails, publishReserved, queueCompare, queueRatings }) {
+    constructor({ contestRepository, standingsService, fetchProblemDetails, publishReserved, queueCompare, queueRatings, sendNotifications }) {
         this.contestRepository = contestRepository;
         this.standingsService = standingsService;
         this.fetchProblemDetails = fetchProblemDetails;
         this.publishReserved = publishReserved;
         this.queueCompare = queueCompare;
         this.queueRatings = queueRatings;
+        this.sendNotifications = sendNotifications;
     }
 
     /** Looks what there is to do. Runs every few seconds. */
     async tick() {
+        for(const contest of await this.contestRepository.findStarting(new Date(Date.now() + REMIND_BEFORE_MS))) {
+            try {
+                await this.#remind(contest);
+            } catch(error) {
+                logger.error({ err: error, contestId: String(contest._id) }, 'could not remind of a contest');
+            }
+        }
         for(const contest of await this.contestRepository.findEnded(new Date(Date.now() - GRACE_MS))) {
             try {
                 await this.#finish(contest);
@@ -33,6 +43,13 @@ class ContestJobs {
             if(!comparedAt) await this.queueCompare(String(_id));
             if(ratings === 'running') await this.queueRatings(String(_id));
         }
+    }
+
+    async #remind({ _id, title, startsAt }) {
+        const key = `contest-soon:${_id}:${startsAt.getTime()}`;
+        const content = { kind: 'contest-soon', contestId: String(_id), title, startsAt: startsAt.toISOString() };
+        await this.sendNotifications([{ key, userIds: await this.contestRepository.getParticipantIds(_id), content }]);
+        await this.contestRepository.updateContest(_id, {}, { remindedFor: startsAt });
     }
 
     async #finish(contest) {
@@ -80,7 +97,11 @@ class ContestJobs {
             await this.contestRepository.replaceChanges(contestId, await this.#calculate(contest));
             await this.contestRepository.updateContest(contestId, {}, { hasRatingChanges: true });
         }
-        await this.contestRepository.applyChanges(await this.contestRepository.getChanges(contestId));
+        const changes = await this.contestRepository.getChanges(contestId);
+        await this.contestRepository.applyChanges(changes);
+        await this.sendNotifications(changes.map(({ userId, title, rank, before, after }) => ({
+            key: `rating:${contestId}`, userIds: [userId], content: { kind: 'rating', contestId: String(contestId), title, rank, before, after }
+        })));
         await this.contestRepository.updateContest(contestId, {}, { ratings: 'done' });
         logger.info({ contestId }, 'changed the ratings after a contest');
     }
