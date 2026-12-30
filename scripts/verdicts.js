@@ -115,6 +115,7 @@ const cases = [
     // Those that LeetCode has, too, without an import
     ['uses uthash', 'C', 'AC', `struct item { int id; UT_hash_handle hh; };\n${c(`struct item *all = NULL, *one = calloc(1, sizeof *one); HASH_ADD_INT(all, id, one); if (HASH_COUNT(all) != 1) return 0; ${kadaneC}`)}`],
     ['uses Pair', 'JAVA', 'AC', java(`if (new Pair<>(1, "a").getKey() != 1) return 0; ${kadaneJava}`)],
+    ['has an import after a class', 'JAVA', 'AC', `class Before {}\nimport java.util.regex.Pattern;\n${java(`if (!Pattern.matches("a+", "aa")) return 0; ${kadaneJava}`)}`],
     ['uses sorted containers and NumPy', 'PYTHON', 'AC', python(`import numpy as np\nassert SortedList([2, 1])[0] == np.array([1])[0]\n${kadanePython}`)],
     ...inBoth('uses queues and Lodash', 'AC', `const queue = new MinPriorityQueue(); queue.enqueue(2); queue.enqueue(1); if (queue.dequeue() !== 1 || _.sum([1, 2]) !== 3) return 0; ${kadaneJavaScript}`),
     ['uses gods', 'GO', 'AC', go(`tree := redblacktree.New[int, int](); tree.Put(1, 2); if tree.Size() != 1 { return 0 }; ${kadaneGo}`)],
