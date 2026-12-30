@@ -112,6 +112,16 @@ const cases = [
     ['unused variable', 'GO', 'CE', go('x := 1; return 0')],
     ['logs to stderr', 'GO', 'AC', go(`fmt.Fprintln(os.Stderr, "debug"); ${kadaneGo}`)],
 
+    // Those that LeetCode has, too, without an import
+    ['uses uthash', 'C', 'AC', `struct item { int id; UT_hash_handle hh; };\n${c(`struct item *all = NULL, *one = calloc(1, sizeof *one); HASH_ADD_INT(all, id, one); if (HASH_COUNT(all) != 1) return 0; ${kadaneC}`)}`],
+    ['uses Pair', 'JAVA', 'AC', java(`if (new Pair<>(1, "a").getKey() != 1) return 0; ${kadaneJava}`)],
+    ['has an import after a class', 'JAVA', 'AC', `class Before {}\nimport java.util.regex.Pattern;\n${java(`if (!Pattern.matches("a+", "aa")) return 0; ${kadaneJava}`)}`],
+    ['uses sorted containers and NumPy', 'PYTHON', 'AC', python(`import numpy as np\nassert SortedList([2, 1])[0] == np.array([1])[0]\n${kadanePython}`)],
+    ...inBoth('uses queues and Lodash', 'AC', `const queue = new MinPriorityQueue(); queue.enqueue(2); queue.enqueue(1); if (queue.dequeue() !== 1 || _.sum([1, 2]) !== 3) return 0; ${kadaneJavaScript}`),
+    ['uses gods', 'GO', 'AC', go(`tree := redblacktree.New[int, int](); tree.Put(1, 2); if tree.Size() != 1 { return 0 }; ${kadaneGo}`)],
+    ['has its own imports', 'GO', 'AC', `import (\n    "fmt"\n    "math/big"\n    rbt "github.com/emirpasic/gods/trees/redblacktree"\n)\n${go(`if rbt.NewWithIntComparator().Size() != 0 || big.NewInt(1).Sign() != 1 { return 0 }; ${kadaneGo}`)}`],
+    ['fails after its own imports', 'GO', 'RE', `import (\n    "math/big"\n)\n${go('return nums[big.NewInt(99).Int64()]')}`, 0, /solution\.go:5/],
+
     ['correct', 'SQL', 'AC', neverOrdered],
     ['wrong rows', 'SQL', 'WA', 'SELECT name FROM customers ORDER BY name;', 0],
     ['wrong name of the column', 'SQL', 'WA', neverOrdered.replace('name', 'name AS customer'), 0],
@@ -132,6 +142,7 @@ const cases = [
     ['drops the tables', 'MYSQL', 'AC', `CREATE TABLE answer AS ${neverOrderedMySql} DROP TABLE orders, customers; TABLE answer;`],
 
     ['correct', 'PANDAS', 'AC', pandas(neverOrderedPandas)],
+    ['uses NumPy without an import', 'PANDAS', 'AC', pandas(`assert np.sum([1, 2]) == 3\n${neverOrderedPandas}`)],
     ['prints for debugging', 'PANDAS', 'AC', pandas(`print(customers)\n${neverOrderedPandas}`)],
     ['wrong rows', 'PANDAS', 'WA', pandas("return customers[['name']]"), 0],
     ['unknown column', 'PANDAS', 'RE', pandas("return customers[['nme']]"), 0, /^Crashed on sample test 1\n\nTraceback[^]*"solution\.py", line 3, in solve\n[^]*KeyError/],
