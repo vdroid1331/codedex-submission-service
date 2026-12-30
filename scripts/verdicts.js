@@ -4,6 +4,7 @@ const { isTableLanguage } = require('codedex-shared/contracts');
 
 const { findProblem, judge } = require('./client');
 
+const AT_ONCE = 8; // or the last ones would spend their time in the queue
 const PROBLEM_TITLE = 'Maximum Subarray';
 const TABLE_PROBLEM_TITLE = 'Customers Who Never Ordered';
 
@@ -170,13 +171,18 @@ const cases = [
 async function main() {
     const [problem, tableProblem] = [await findProblem(PROBLEM_TITLE), await findProblem(TABLE_PROBLEM_TITLE)];
 
-    const results = await Promise.all(cases.map(async ([name, language, expected, code, passed, message]) => {
+    const check = async ([name, language, expected, code, passed, message]) => {
         const result = await judge((isTableLanguage(language) ? tableProblem : problem)._id, language, code);
         const ok = result.status === expected && (passed === undefined || result.passed === passed)
             && (message === undefined || (message instanceof RegExp ? message.test(result.message) : result.message === message));
         console.log(`${ok ? 'ok  ' : 'FAIL'} ${language.padEnd(10)} ${name}: ${result.status} (${result.passed}/${result.total}, ${result.timeMs} ms)`);
         if(!ok) console.log(`     expected ${expected}. ${result.message}`);
         return ok;
+    };
+    const waiting = [...cases];
+    const results = [];
+    await Promise.all(Array.from({ length: AT_ONCE }, async () => {
+        while(waiting.length > 0) results.push(await check(waiting.shift()));
     }));
 
     const failures = results.filter(ok => !ok).length;
