@@ -16,4 +16,4 @@ function createClient(service) {
     return client;
 }
 
-module.exports = { problemClient: createClient('problem'), socketClient: createClient('socket') };
+module.exports = { authClient: createClient('auth'), problemClient: createClient('problem'), socketClient: createClient('socket') };

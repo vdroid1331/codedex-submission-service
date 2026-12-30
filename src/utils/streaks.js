@@ -1,3 +1,5 @@
+const { MISSED_DAYS_BACK } = require('codedex-shared/contracts');
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 const toNumber = day => Date.parse(day) / DAY_MS;
 
@@ -17,4 +19,16 @@ function toStreaks(days, today) {
     return { currentStreak: previous >= toNumber(today) - 1 ? length : 0, longestStreak };
 }
 
-module.exports = toStreaks;
+/** Recent days since the first one that are not there, newest first. Today isn't over. */
+function findMissedDays(days, today) {
+    const known = new Set(days);
+    const missed = [];
+    for(let i = 1; i <= MISSED_DAYS_BACK; i++) {
+        const day = new Date((toNumber(today) - i) * DAY_MS).toISOString().slice(0, 10);
+        if(day < days[0]) break;
+        if(!known.has(day)) missed.push(day);
+    }
+    return missed;
+}
+
+module.exports = { findMissedDays, toStreaks };

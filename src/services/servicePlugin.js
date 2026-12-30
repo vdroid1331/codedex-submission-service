@@ -1,7 +1,8 @@
-const { AI_QUEUE, EVALUATION_QUEUE, NOTIFICATION_QUEUE, RUN_QUEUE, SUBMISSION_QUEUE, VALIDATION_QUEUE } = require('codedex-shared/contracts');
+const { AI_QUEUE, COIN_QUEUE, EVALUATION_QUEUE, NOTIFICATION_QUEUE, RUN_QUEUE, SUBMISSION_QUEUE, VALIDATION_QUEUE } = require('codedex-shared/contracts');
 const { createAuditor, createSettingsReader } = require('codedex-shared/server');
 const fastifyPlugin = require('fastify-plugin');
 
+const { fetchFilledDays } = require('../apis/authApi');
 const { fetchContestProblem, fetchProblemDetails, pickProblems, publishReserved } = require('../apis/problemAdminApi');
 const { sendToUser } = require('../apis/socketApi');
 const logger = require('../config/logger');
@@ -10,6 +11,7 @@ const { AUTH_SERVICE_URL, INTERNAL_API_KEY } = require('../config/serverConfig')
 const { addRunJob, getRunJob } = require('../producers/runQueueProducer');
 const { addRejudgeJobs, addSubmissionJob, retryLostJob } = require('../producers/submissionQueueProducer');
 const aiQueue = require('../queues/aiQueue');
+const { coinQueue, queueDailyCheck, sendCoins } = require('../queues/coinQueue');
 const { CONTEST_QUEUE, contestQueue, queueCompare, queueRatings } = require('../queues/contestQueue');
 const evaluationQueue = require('../queues/evaluationQueue');
 const { notificationQueue, notify, sendNotifications } = require('../queues/notificationQueue');
@@ -38,7 +40,7 @@ async function servicePlugin(fastify, options) {
 
     const standingsService = new StandingsService({ contestRepository, redis });
     const contestService = new ContestService({ contestRepository, standingsService, fetchContestProblem });
-    const historyService = new HistoryService({ submissionRepository, getOpenContests: () => contestRepository.getOpenIds() });
+    const historyService = new HistoryService({ submissionRepository, getOpenContests: () => contestRepository.getOpenIds(), fetchFilledDays });
     const interviewService = new InterviewService({
         interviewRepository,
         pickProblems,
@@ -53,7 +55,7 @@ async function servicePlugin(fastify, options) {
     fastify.decorate('ratingService', new RatingService({ contestRepository }));
     fastify.decorate('contestAdminService', new ContestAdminService({ contestRepository, standingsService, fetchContestProblem, queueRatings, audit, notify }));
     fastify.decorate('contestJobs', new ContestJobs({
-        contestRepository, standingsService, fetchProblemDetails, publishReserved, queueCompare, queueRatings, sendNotifications
+        contestRepository, standingsService, fetchProblemDetails, publishReserved, queueCompare, queueRatings, sendNotifications, sendCoins
     }));
 
     fastify.decorate('submissionService', new SubmissionService({
@@ -64,13 +66,14 @@ async function servicePlugin(fastify, options) {
         sendToUser,
         readSettings,
         checkEntry,
-        updateStandings
+        updateStandings,
+        queueDailyCheck
     }));
     fastify.decorate('historyService', historyService);
     fastify.decorate('helpService', new HelpService({ submissionRepository, contestRepository, interviewRepository, interviewService }));
     fastify.decorate('runService', new RunService({ fetchProblemDetails, addRunJob, getRunJob, readSettings, checkEntry }));
 
-    const rejudgeService = new RejudgeService({ adminRepository, fetchProblemDetails, addSubmissionJobs: addRejudgeJobs, queueRejudge, audit, updateStandings });
+    const rejudgeService = new RejudgeService({ adminRepository, fetchProblemDetails, addSubmissionJobs: addRejudgeJobs, queueRejudge, audit, updateStandings, queueDailyCheck });
     const queueService = new QueueService({
         queues: {
             [SUBMISSION_QUEUE]: submissionQueue,
@@ -80,6 +83,7 @@ async function servicePlugin(fastify, options) {
             [REJUDGE_QUEUE]: rejudgeQueue,
             [CONTEST_QUEUE]: contestQueue,
             [NOTIFICATION_QUEUE]: notificationQueue,
+            [COIN_QUEUE]: coinQueue,
             [AI_QUEUE]: aiQueue
         },
         redis, rejudgeService, queueRetryAll, audit

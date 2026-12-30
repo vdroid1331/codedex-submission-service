@@ -33,7 +33,7 @@ const mongoose = require('mongoose');
     // Not the database that other test files empty at the same time
     const redis = new Redis({ host: '127.0.0.1', port: Number(process.env.TEST_REDIS_PORT), db: 1 });
     const contestRepository = new ContestRepository();
-    const calls = { audit: [], compare: [], ratings: [], published: [], told: [] };
+    const calls = { audit: [], compare: [], ratings: [], published: [], told: [], coins: [] };
     const tell = async (userIds, { kind, reason = '' }) => calls.told.push([kind, ...(await userIds).sort(), reason].join(' ').trim());
     /** Nothing waits for notifications, so they can come a moment later. */
     async function waitForTold(count) {
@@ -52,7 +52,8 @@ const mongoose = require('mongoose');
     });
     const jobs = new ContestJobs({
         contestRepository, standingsService, fetchProblemDetails: async () => ({ codeStubs: [] }), publishReserved: async ids => calls.published.push(...ids),
-        queueCompare: async id => calls.compare.push(id), queueRatings: async id => calls.ratings.push(id), sendNotifications
+        queueCompare: async id => calls.compare.push(id), queueRatings: async id => calls.ratings.push(id), sendNotifications,
+        sendCoins: async jobs => calls.coins.push(...jobs)
     });
 
     t.before(async () => {
@@ -291,6 +292,8 @@ const mongoose = require('mongoose');
         // As after a crash in between
         await Contest.updateOne({ _id: id }, { ratings: 'running' });
         await jobs.rate(id);
+        assert.deepStrictEqual(calls.coins[0].reason, { kind: 'contest', contestId: id, title: calls.coins[0].reason.title, rank: calls.coins[0].reason.rank, participants: 3 });
+        assert.deepStrictEqual(calls.coins.slice(0, 3).map(({ userId, reason }) => `${reason.rank} ${userId}`).sort(), ['1 dan', '2 ann', '3 cat']);
         const ratings = new RatingService({ contestRepository });
         const { ratings: rows } = await ratings.list(PAGE);
         assert.deepStrictEqual(rows.map(({ rank, userId, contests }) => [rank, userId, contests]), [[1, 'dan', 1], [2, 'ann', 1], [3, 'cat', 1]]);

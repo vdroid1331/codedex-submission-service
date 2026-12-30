@@ -49,7 +49,14 @@ async function publishReserved(ids) {
     await problemClient.post(`${PROBLEM_ADMIN_SERVICE_URL}/internal/problems/publish-reserved`, { ids });
 }
 
+/** The id of the daily problem of a day such as 2026-12-29. Undefined if there was none. */
+async function fetchDailyProblem(date) {
+    const response = await problemClient.get(`${PROBLEM_ADMIN_SERVICE_URL}/internal/daily/${date}`);
+    return response.data.data.problemId;
+}
+
 module.exports = {
+    fetchDailyProblem,
     fetchContestProblem,
     pickProblems,
     publishReserved,

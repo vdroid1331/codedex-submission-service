@@ -105,8 +105,10 @@ These need all services running, the sample problems, and an access token in `CH
 
 ## Streaks and rankings
 
+- Days that were filled in with coins count, too. They come from the auth service. Without it, streaks are shorter for a while, and everything else still works.
 - A submission counts for the day it was where the user is, so the day is saved with it. A streak is days in a row with an accepted submission. Today's can still be missing.
 - A ranking compares with the best result of each other user for the same problem and language, so nobody counts twice. It needs at least 5 of them.
+- **Coins:** an accepted submission goes into `DailyQueue`. If it solved the daily problem on its day, the auth service hears about it through `CoinQueue`, like about everyone in a rated contest. Both queues try again after an error.
 
 ## When something fails
 
