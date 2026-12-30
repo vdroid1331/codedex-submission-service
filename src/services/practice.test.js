@@ -8,7 +8,7 @@ const { userActivitySchema } = require('codedex-shared/contracts');
 
 const { dayIn, toTimeZone } = require('../utils/day');
 const rank = require('../utils/ranking');
-const toStreaks = require('../utils/streaks');
+const { findMissedDays, toStreaks } = require('../utils/streaks');
 const HistoryService = require('./historyService');
 
 test('a day begins at midnight where the user is', () => {
@@ -26,6 +26,11 @@ test('streaks', () => {
     assert.deepStrictEqual(on('2026-12-28'), { currentStreak: 2, longestStreak: 3 }, 'after a flight west');
     assert.deepStrictEqual(toStreaks(['2026-02-28', '2026-03-01', '2026-03-29', '2026-03-30'], '2026-04-30'), { currentStreak: 0, longestStreak: 2 });
     assert.deepStrictEqual(toStreaks([], '2026-12-29'), { currentStreak: 0, longestStreak: 0 });
+});
+
+test('missed days are recent ones after the first', () => {
+    assert.deepStrictEqual(findMissedDays(['2026-12-25', '2026-12-28'], '2026-12-30'), ['2026-12-29', '2026-12-27', '2026-12-26']);
+    assert.strictEqual(findMissedDays(['2026-01-01'], '2026-12-30').length, 30);
 });
 
 test('a ranking counts each user once, and leaves out the user', () => {
@@ -55,8 +60,18 @@ test('streaks and rankings from the database', { skip: !hasDatabases && 'set TES
         await mongoose.disconnect();
     });
     await mongoose.connection.dropDatabase();
-    const service = new HistoryService({ submissionRepository: new SubmissionRepository(), getOpenContests: async () => ['running'] });
+    const filled = [];
+    const service = new HistoryService({ submissionRepository: new SubmissionRepository(), getOpenContests: async () => ['running'], fetchFilledDays: async () => filled });
     const add = fields => Submission.create({ userId: 'me', problemId: 'p', language: 'CPP', code: 'c', status: 'AC', timeMs: 50, timeZone: 'Asia/Kolkata', ...fields });
+
+    await t.test('acceptance counts what is judged, but not in contests', async () => {
+        for(const fields of [{}, { status: 'WA' }, { status: 'CE' }, { status: 'PENDING' }, { contestId: 'running' }]) await add({ problemId: 'q', ...fields });
+        const expected = { q: { accepted: 1, total: 3 } };
+        assert.deepStrictEqual(await service.getAcceptance(['q', 'nobody']), expected);
+        await add({ problemId: 'q' });
+        assert.deepStrictEqual(await service.getAcceptance(['q']), expected, 'remembered for a while');
+        await Submission.deleteMany({ problemId: 'q' });
+    });
 
     const today = dayIn('Asia/Kolkata');
     const yesterday = new Date(Date.parse(today) - 86400000).toISOString().slice(0, 10);
@@ -68,6 +83,17 @@ test('streaks and rankings from the database', { skip: !hasDatabases && 'set TES
     userActivitySchema.strict().parse(activity);
     assert.deepStrictEqual({ ...activity.stats, languages: activity.stats.languages.sort() }, { solved: 1, currentStreak: 2, longestStreak: 2, languages: ['CPP', 'PYTHON'] });
     assert.deepStrictEqual([activity.today, activity.days], [today, [{ date: yesterday, count: 1 }, { date: today, count: 3 }]]);
+    await t.test('days that were filled in keep a streak', async () => {
+        const ago = days => new Date(Date.parse(today) - days * 86400000).toISOString().slice(0, 10);
+        await add({ userId: 'gap', day: ago(3) });
+        await add({ userId: 'gap', day: ago(1) });
+        const read = async () => (await service.getActivity('gap', { page: 1, limit: 10 })).activity;
+        assert.deepStrictEqual([(await read()).stats.currentStreak, (await read()).missedDays], [1, [ago(2)]]);
+        filled.push(ago(2));
+        assert.deepStrictEqual([(await read()).stats.currentStreak, (await read()).missedDays], [3, []]);
+        filled.length = 0;
+        await Submission.deleteMany({ userId: 'gap' });
+    });
     const { stats, days } = (await service.getActivity('nobody', { page: 1, limit: 10 })).activity;
     assert.deepStrictEqual([stats, days], [{ solved: 0, currentStreak: 0, longestStreak: 0, languages: [] }, []]);
 

@@ -18,7 +18,7 @@ const REQUEST = { userId: 'user', problemId: 'problem', code: 'line 1\nline 2', 
 const OWNER = { id: 'user', permissions: ['submission:create', 'submission:read:own'] };
 
 function createService(overrides = {}) {
-    const calls = { jobs: [], pushed: [], recovered: [], standings: [] };
+    const calls = { jobs: [], pushed: [], recovered: [], standings: [], daily: [] };
     const service = new SubmissionService({
         submissionRepository: {
             createSubmission: async data => ({ id: 's1', status: 'PENDING', ...data }),
@@ -29,6 +29,7 @@ function createService(overrides = {}) {
         readSettings: async () => DEFAULT_SETTINGS,
         checkEntry: async () => undefined,
         updateStandings: async id => calls.standings.push(id),
+        queueDailyCheck: async ({ problemId }) => calls.daily.push(problemId),
         retryLostJob: async () => true,
         fetchProblemDetails: async () => PROBLEM,
         addSubmissionJob: async job => calls.jobs.push(job),
@@ -65,6 +66,9 @@ test('a verdict is saved, then pushed', async () => {
     const [[userId, result]] = calls.pushed;
     submissionResultSchema.parse(result);
     assert.deepStrictEqual([userId, result.status, result.passed], ['user', 'AC', 2]);
+    assert.deepStrictEqual(calls.daily, ['problem']);
+    await service.completeSubmission({ submissionId: 's1', verdict: 'WA', passed: 1, total: 2, timeMs: 5, message: '' });
+    assert.strictEqual(calls.daily.length, 1);
 });
 
 test('a failed push does not fail the job, but a failed save does', async () => {

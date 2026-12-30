@@ -11,7 +11,7 @@ const STUCK_AFTER_MS = 2 * 60 * 1000;
 const MAX_RECOVERIES = 3;
 
 class SubmissionService {
-    constructor({ submissionRepository, fetchProblemDetails, addSubmissionJob, retryLostJob, sendToUser, readSettings, checkEntry, updateStandings }) {
+    constructor({ submissionRepository, fetchProblemDetails, addSubmissionJob, retryLostJob, sendToUser, readSettings, checkEntry, updateStandings, queueDailyCheck }) {
         this.submissionRepository = submissionRepository;
         this.fetchProblemDetails = fetchProblemDetails;
         this.addSubmissionJob = addSubmissionJob;
@@ -20,6 +20,7 @@ class SubmissionService {
         this.readSettings = readSettings;
         this.checkEntry = checkEntry;
         this.updateStandings = updateStandings;
+        this.queueDailyCheck = queueDailyCheck;
     }
 
     async addSubmission(user, { problemId, code, language, timeZone, contestId, interviewId }) {
@@ -103,10 +104,12 @@ class SubmissionService {
             if(!isJudged(status)) throw new Error(`Could not save the verdict of ${submissionId}`);
             logger.info({ submissionId, status, ignored: verdict }, 'already judged');
             // This is the way to try it again if it failed the first time
+            if(status === 'AC' && !existing.contestId) await this.queueDailyCheck(existing);
             if(existing.participantId) await this.updateStandings(existing.participantId);
             return;
         }
 
+        if(verdict === 'AC' && !submission.contestId) await this.queueDailyCheck(submission);
         // Before the browser hears about it, which then loads the standings
         let failure;
         if(submission.participantId) {

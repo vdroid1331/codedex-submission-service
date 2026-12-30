@@ -12,7 +12,7 @@ const REMIND_BEFORE_MS = 15 * 60 * 1000;
 
 /** What happens around a contest, in the background. Everything can be started again after a crash. */
 class ContestJobs {
-    constructor({ contestRepository, standingsService, fetchProblemDetails, publishReserved, queueCompare, queueRatings, sendNotifications }) {
+    constructor({ contestRepository, standingsService, fetchProblemDetails, publishReserved, queueCompare, queueRatings, sendNotifications, sendCoins }) {
         this.contestRepository = contestRepository;
         this.standingsService = standingsService;
         this.fetchProblemDetails = fetchProblemDetails;
@@ -20,6 +20,7 @@ class ContestJobs {
         this.queueCompare = queueCompare;
         this.queueRatings = queueRatings;
         this.sendNotifications = sendNotifications;
+        this.sendCoins = sendCoins;
     }
 
     /** Looks what there is to do. Runs every few seconds. */
@@ -102,6 +103,9 @@ class ContestJobs {
         await this.sendNotifications(changes.map(({ userId, title, rank, before, after }) => ({
             key: `rating:${contestId}`, userIds: [userId], content: { kind: 'rating', contestId: String(contestId), title, rank, before, after }
         })));
+        await this.sendCoins(changes.map(({ userId, title, rank }) => (
+            { userId, reason: { kind: 'contest', contestId: String(contestId), title, rank, participants: changes.length } }
+        )));
         await this.contestRepository.updateContest(contestId, {}, { ratings: 'done' });
         logger.info({ contestId }, 'changed the ratings after a contest');
     }

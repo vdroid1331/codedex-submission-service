@@ -1,9 +1,11 @@
 // Submits programs with a known verdict through the public API and checks what
-// gets saved. All services have to be running, and the sample problem seeded.
+// gets saved, and what users read about it. All services have to be running, and the sample problem seeded.
+const { isTableLanguage } = require('codedex-shared/contracts');
+
 const { findProblem, judge } = require('./client');
 
 const PROBLEM_TITLE = 'Maximum Subarray';
-const SQL_PROBLEM_TITLE = 'Customers Who Never Ordered';
+const TABLE_PROBLEM_TITLE = 'Customers Who Never Ordered';
 
 const cpp = (body) => `class Solution {\npublic:\n    int maxSubArray(vector<int>& nums) {\n${body}\n    }\n};`;
 const java = (body) => `class Solution {\n    public int maxSubArray(int[] nums) {\n${body}\n    }\n}`;
@@ -22,6 +24,9 @@ const kadaneGo = 'best, cur := nums[0], 0; for _, x := range nums { cur = max(cu
 const kadaneJavaScript = 'let best = nums[0], cur = 0; for (const x of nums) { cur = Math.max(cur + x, x); best = Math.max(best, cur); } return best;';
 
 const neverOrdered = 'SELECT name FROM customers WHERE NOT EXISTS (SELECT FROM orders WHERE customer_id = customers.id) ORDER BY name;';
+const neverOrderedMySql = neverOrdered.replace('SELECT FROM', 'SELECT 1 FROM');
+const pandas = body => `import pandas as pd\ndef solve(customers, orders):\n${body.split('\n').map(line => `    ${line}`).join('\n')}`;
+const neverOrderedPandas = "return customers[~customers['id'].isin(orders['customer_id'])][['name']].sort_values('name')";
 
 /** Programs that are the same in JavaScript and TypeScript. */
 const inBoth = (name, verdict, body, ...passed) => [
@@ -29,7 +34,25 @@ const inBoth = (name, verdict, body, ...passed) => [
     [name, 'TYPESCRIPT', verdict, typescript(body), ...passed]
 ];
 
-// [name, language, expected verdict, code, expected number of passed tests]
+/** Right for tests with fewer numbers than this, which are 9, 1, 5 and 4, and `body` for test 5 with its 6. */
+const onHidden = body => python(`if len(nums) == 6:\n    ${body}\n${kadanePython}`);
+const FIRST = 'Input:\n9\n-2 1 -3 4 -1 2 1 -5 4';
+
+// What users read. The first two tests are samples: everything about them is shown
+const messages = [
+    ['wrong on a sample', 'WA', python('return 5'), 0, `Wrong output on sample test 1\n\n${FIRST}\n\nExpected:\n6\n\nYour output:\n5`],
+    ['prints for debugging', 'WA', python(`print("here")\n${kadanePython}`), 0, /^Wrong output on sample test 1\. Your answer is right, but your code also prints something else/],
+    ['crashes on a sample', 'RE', python('return nums[99]'), 0, /^Crashed on sample test 1\n\n[^]*IndexError[^]*\n\nInput:\n9\n/],
+    ['too slow on a sample', 'TLE', python('while True: pass'), 0, `Took longer than 4 s on sample test 1\n\n${FIRST}`],
+    ['wrong on a hidden test', 'WA', onHidden('return 1'), 4, 'Wrong output on hidden test 5'],
+    ['too slow on a hidden test', 'TLE', onHidden('while True: pass'), 4, 'Took longer than 4 s on hidden test 5'],
+    ['needs too much on a hidden test', 'MLE', onHidden('x = bytearray(1 << 30)'), 4, 'Needed more than 256 MB on hidden test 5'],
+    ['crashes on a hidden test', 'RE', onHidden('raise Exception(nums)'), 4, 'Crashed on hidden test 5'],
+    ['prints too much on a hidden test', 'RE', onHidden('while True: print("x" * 1000)'), 4, 'Too much output on hidden test 5'],
+    ['too slow only for the largest test', 'TLE', python('return max(sum(nums[i:j]) for i in range(len(nums)) for j in range(i + 1, len(nums) + 1))'), 5, 'Took longer than 4 s on hidden test 6']
+].map(([name, verdict, code, passed, message]) => [name, 'PYTHON', verdict, code, passed, message]);
+
+// [name, language, expected verdict, code, expected number of passed tests, expected message]
 const cases = [
     ['correct', 'CPP', 'AC', cpp(kadaneCpp)],
     ['correct', 'JAVA', 'AC', java(kadaneJava)],
@@ -100,6 +123,23 @@ const cases = [
     // Every test has a database of its own
     ['drops the tables', 'SQL', 'AC', `CREATE TEMP TABLE answer AS ${neverOrdered} DROP TABLE orders, customers; TABLE answer;`],
 
+    ['correct', 'MYSQL', 'AC', neverOrderedMySql],
+    ['wrong rows', 'MYSQL', 'WA', 'SELECT name FROM customers ORDER BY name;', 0],
+    ['syntax error', 'MYSQL', 'RE', 'SELECT name\nFORM customers;', 0, /^Crashed on sample test 1\n\nsolution\.sql:2: ERROR 1064/],
+    ['takes too long', 'MYSQL', 'TLE', 'SELECT sleep(100);'],
+    ['uses too much memory', 'MYSQL', 'MLE', "SET group_concat_max_len = 4000000000; WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 999) SELECT length(group_concat(repeat('x', 1000000))) FROM n;"],
+    ['writes a file', 'MYSQL', 'RE', "SELECT name FROM customers INTO OUTFILE '/sandbox/names';", 0, /Access denied/],
+    ['drops the tables', 'MYSQL', 'AC', `CREATE TABLE answer AS ${neverOrderedMySql} DROP TABLE orders, customers; TABLE answer;`],
+
+    ['correct', 'PANDAS', 'AC', pandas(neverOrderedPandas)],
+    ['prints for debugging', 'PANDAS', 'AC', pandas(`print(customers)\n${neverOrderedPandas}`)],
+    ['wrong rows', 'PANDAS', 'WA', pandas("return customers[['name']]"), 0],
+    ['unknown column', 'PANDAS', 'RE', pandas("return customers[['nme']]"), 0, /^Crashed on sample test 1\n\nTraceback[^]*"solution\.py", line 3, in solve\n[^]*KeyError/],
+    ['returns nothing', 'PANDAS', 'RE', pandas('pass'), 0, /solve has to return a DataFrame, not NoneType/],
+    ['syntax error', 'PANDAS', 'CE', pandas('return (0')],
+    ['takes too long', 'PANDAS', 'TLE', pandas('while True: pass')],
+    ['uses too much memory', 'PANDAS', 'MLE', pandas("return pd.DataFrame({'name': [1.5] * 10 ** 9})")],
+
     ['single quotes in code', 'PYTHON', 'AC', python(`s = 'it"s $(whoami) \`id\`'\n${kadanePython}`)],
     ['prints forever', 'PYTHON', 'RE', python('while True: print("x" * 1000)')],
     ['fork bomb', 'PYTHON', 'TLE', python('import os\nwhile True:\n    try: os.fork()\n    except OSError: pass')],
@@ -109,15 +149,20 @@ const cases = [
     // Passes only if the system can't be written to, but its own folder can
     ['has a read-only system', 'PYTHON', 'AC', python(`import tempfile\nfor path in ("/tmp/x", "/usr/x"):\n    try: open(path, "w")\n    except OSError: pass\n    else: raise Exception("wrote " + path)\ntempfile.TemporaryFile().write(b"x")\n${kadanePython}`)],
     ['fills the disk', 'PYTHON', 'RE', python('with open("big", "wb") as f:\n    while True: f.write(bytes(1 << 20))')],
-    ['ignores its input', 'CPP', 'WA', 'struct Early { Early() { puts("6"); fflush(stdout); _Exit(0); } } early;\n' + cpp('return 0;'), 1]
+    ['ignores its input', 'CPP', 'WA', 'struct Early { Early() { puts("6"); fflush(stdout); _Exit(0); } } early;\n' + cpp('return 0;'), 1],
+    ['invalid access to memory', 'C', 'RE', c('volatile int* nothing = NULL; return *nothing;'), 0, /^Crashed on sample test 1\. Segmentation fault/],
+    ['never stops calling itself', 'CPP', 'RE', cpp('volatile int x = nums[0]; return maxSubArray(nums) + x;'), 0, /Segmentation fault/],
+    ['divides by zero', 'JAVA', 'RE', java('return 1 / (nums.length - 9);'), 0, /ArithmeticException/],
+    ...messages
 ];
 
 async function main() {
-    const [problem, sqlProblem] = [await findProblem(PROBLEM_TITLE), await findProblem(SQL_PROBLEM_TITLE)];
+    const [problem, tableProblem] = [await findProblem(PROBLEM_TITLE), await findProblem(TABLE_PROBLEM_TITLE)];
 
-    const results = await Promise.all(cases.map(async ([name, language, expected, code, passed]) => {
-        const result = await judge((language === 'SQL' ? sqlProblem : problem)._id, language, code);
-        const ok = result.status === expected && (passed === undefined || result.passed === passed);
+    const results = await Promise.all(cases.map(async ([name, language, expected, code, passed, message]) => {
+        const result = await judge((isTableLanguage(language) ? tableProblem : problem)._id, language, code);
+        const ok = result.status === expected && (passed === undefined || result.passed === passed)
+            && (message === undefined || (message instanceof RegExp ? message.test(result.message) : result.message === message));
         console.log(`${ok ? 'ok  ' : 'FAIL'} ${language.padEnd(10)} ${name}: ${result.status} (${result.passed}/${result.total}, ${result.timeMs} ms)`);
         if(!ok) console.log(`     expected ${expected}. ${result.message}`);
         return ok;

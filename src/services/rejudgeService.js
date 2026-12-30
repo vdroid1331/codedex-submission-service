@@ -8,13 +8,14 @@ const BATCH = 100;
 
 /** Judges submissions again, for example after a wrong test was fixed. Their old verdict counts until the new one is there. */
 class RejudgeService {
-    constructor({ adminRepository, fetchProblemDetails, addSubmissionJobs, queueRejudge, audit, updateStandings }) {
+    constructor({ adminRepository, fetchProblemDetails, addSubmissionJobs, queueRejudge, audit, updateStandings, queueDailyCheck }) {
         this.adminRepository = adminRepository;
         this.fetchProblemDetails = fetchProblemDetails;
         this.addSubmissionJobs = addSubmissionJobs;
         this.queueRejudge = queueRejudge;
         this.audit = audit;
         this.updateStandings = updateStandings;
+        this.queueDailyCheck = queueDailyCheck;
     }
 
     async rejudgeOne(user, submissionId) {
@@ -92,6 +93,7 @@ class RejudgeService {
             $inc: { done: 1, changed: !hasFailed && before.status !== verdict ? 1 : 0, failed: hasFailed ? 1 : 0 }
         });
         logger.info({ submissionId, rejudgeId, before: before.status, verdict }, 'judged again');
+        if(verdict === 'AC' && before.status !== 'AC' && !before.contestId) await this.queueDailyCheck(before);
         if(before.participantId) await this.updateStandings(before.participantId);
     }
 }

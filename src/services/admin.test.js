@@ -29,6 +29,7 @@ test('the admin panel for submissions', { skip: !hasDatabases && 'set TEST_DB_UR
     const audit = async ({ action }) => entries.push(action);
     const queued = [];
     const rejudgeService = new RejudgeService({
+        queueDailyCheck: async () => {},
         adminRepository, fetchProblemDetails: async () => PROBLEM, addSubmissionJobs: addRejudgeJobs, queueRejudge: async id => queued.push(id), audit
     });
     const retries = [];
