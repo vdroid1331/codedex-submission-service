@@ -1,5 +1,5 @@
 const { Queue } = require('bullmq');
-const { COIN_JOB, COIN_QUEUE, coinJobSchema } = require('codedex-shared/contracts');
+const { COIN_JOB, COIN_QUEUE, coinJobSchema, toDay } = require('codedex-shared/contracts');
 
 const logger = require('../config/logger');
 const redisConnection = require('../config/redisConfig');
@@ -18,7 +18,7 @@ const dailyQueue = new Queue(DAILY_QUEUE, { connection: redisConnection, default
 /** Never fails: the verdict matters more. */
 async function queueDailyCheck({ id: submissionId, userId, problemId, createdAt }) {
     try {
-        await dailyQueue.add('check', { userId, problemId, date: createdAt.toISOString().slice(0, 10) });
+        await dailyQueue.add('check', { userId, problemId, date: toDay(createdAt) });
     } catch(error) {
         logger.error({ err: error, submissionId }, 'could not queue the check for the daily problem');
     }

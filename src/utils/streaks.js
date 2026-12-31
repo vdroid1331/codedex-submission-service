@@ -5,7 +5,7 @@ const toNumber = day => Date.parse(day) / DAY_MS;
 
 /**
  * Days in a row, from sorted days such as 2026-12-29. The current streak is still there if the
- * last day was yesterday, because today isn't over. A flight west can make "today" a day earlier.
+ * last day was yesterday, because today isn't over.
  */
 function toStreaks(days, today) {
     let longestStreak = 0;

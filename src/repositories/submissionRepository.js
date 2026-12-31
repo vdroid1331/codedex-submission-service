@@ -1,11 +1,10 @@
-const { isJudged, SUBMISSION_STATUSES } = require('codedex-shared/contracts');
+const { isJudged, SUBMISSION_STATUSES, TIME_ZONE } = require('codedex-shared/contracts');
 
 const Submission = require('../models/submissionModel');
 
 const UNJUDGED = SUBMISSION_STATUSES.filter(status => !isJudged(status));
 
-// Submissions from before version 1.5 only have the time, so they count in UTC
-const DAY = { $ifNull: ['$day', { $dateToString: { date: '$createdAt', format: '%Y-%m-%d' } }] };
+const DAY = { $dateToString: { date: '$createdAt', format: '%Y-%m-%d', timezone: TIME_ZONE } };
 
 class SubmissionRepository {
     constructor() {
@@ -58,12 +57,6 @@ class SubmissionRepository {
             { $group: { _id: null, days: { $addToSet: DAY }, languages: { $addToSet: '$language' } } }
         ]);
         return { days: (result?.days ?? []).sort(), languages: result?.languages ?? [] };
-    }
-
-    /** Undefined for users who haven't submitted anything since time zones are known. */
-    async getTimeZone(userId) {
-        const last = await this.submissionModel.findOne({ userId }).sort({ _id: -1 }).select('timeZone');
-        return last?.timeZone;
     }
 
     /** The best accepted submission of each user, by time and by memory: [{ _id: userId, timeMs, memoryKb }]. */

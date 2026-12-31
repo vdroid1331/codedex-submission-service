@@ -28,9 +28,6 @@ const submissionSchema = new mongoose.Schema({
     total: Number,
     timeMs: Number,
     memoryKb: Number,
-    // Where the user was when they submitted it, and which day it was there. Missing before version 1.5
-    timeZone: String,
-    day: String,
     message: String,
     // When the first verdict came
     judgedAt: Date,
