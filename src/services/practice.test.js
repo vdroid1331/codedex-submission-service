@@ -43,6 +43,7 @@ test('a ranking counts each user once, and leaves out the user', () => {
 test('streaks and rankings from the database', { skip: !hasDatabases && 'set TEST_DB_URL and TEST_REDIS_PORT' }, async t => {
     const mongoose = require('mongoose');
     const Submission = require('../models/submissionModel');
+    const AttemptRepository = require('../repositories/attemptRepository');
     const SubmissionRepository = require('../repositories/submissionRepository');
 
     // Its own database: test files run at the same time
@@ -53,7 +54,7 @@ test('streaks and rankings from the database', { skip: !hasDatabases && 'set TES
     });
     await mongoose.connection.dropDatabase();
     const filled = [];
-    const service = new HistoryService({ submissionRepository: new SubmissionRepository(), getOpenContests: async () => ['running'], fetchFilledDays: async () => filled });
+    const service = new HistoryService({ attemptRepository: new AttemptRepository(), submissionRepository: new SubmissionRepository(), getOpenContests: async () => ['running'], fetchFilledDays: async () => filled });
     const add = fields => Submission.create({ userId: 'me', problemId: 'p', language: 'CPP', code: 'c', status: 'AC', timeMs: 50, ...fields });
 
     await t.test('acceptance counts what is judged, but not in contests', async () => {

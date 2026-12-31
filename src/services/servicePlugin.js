@@ -3,7 +3,7 @@ const { createAuditor, createSettingsReader } = require('codedex-shared/server')
 const fastifyPlugin = require('fastify-plugin');
 
 const { fetchFilledDays } = require('../apis/authApi');
-const { fetchContestProblem, fetchProblemDetails, pickProblems, publishReserved } = require('../apis/problemAdminApi');
+const { checkAnswers, fetchContestProblem, fetchProblemDetails, pickProblems, pickQuestions, publishReserved, showQuestions } = require('../apis/problemAdminApi');
 const { sendToUser } = require('../apis/socketApi');
 const logger = require('../config/logger');
 const redis = require('../config/redisConfig');
@@ -20,6 +20,8 @@ const runQueue = require('../queues/runQueue');
 const submissionQueue = require('../queues/submissionQueue');
 const validationQueue = require('../queues/validationQueue');
 const AdminService = require('./adminService');
+const AssessmentService = require('./assessmentService');
+const AttemptService = require('./attemptService');
 const ContestAdminService = require('./contestAdminService');
 const ContestJobs = require('./contestJobs');
 const { ContestService } = require('./contestService');
@@ -34,17 +36,24 @@ const StandingsService = require('./standingsService');
 const SubmissionService = require('./submissionService');
 
 async function servicePlugin(fastify, options) {
-    const { submissionRepository, adminRepository, contestRepository, interviewRepository } = fastify;
+    const { submissionRepository, adminRepository, contestRepository, interviewRepository, attemptRepository, assessmentRepository } = fastify;
     const readSettings = createSettingsReader(redis);
     const audit = createAuditor({ url: AUTH_SERVICE_URL, key: INTERNAL_API_KEY, logger });
 
     const standingsService = new StandingsService({ contestRepository, redis });
     const contestService = new ContestService({ contestRepository, standingsService, fetchContestProblem });
-    const historyService = new HistoryService({ submissionRepository, getOpenContests: () => contestRepository.getOpenIds(), fetchFilledDays });
+    const historyService = new HistoryService({ submissionRepository, attemptRepository, getOpenContests: () => contestRepository.getOpenIds(), fetchFilledDays });
+    const getSolved = async userId => (await historyService.getProgress(userId)).solved;
+    const attemptService = new AttemptService({ attemptRepository, assessmentRepository, checkAnswers, showQuestions, readSettings });
+    fastify.decorate('attemptService', attemptService);
+    fastify.decorate('assessmentService', new AssessmentService({
+        assessmentRepository, pickQuestions, checkAnswers, showQuestions, getSolved, readSettings,
+        addAttempts: (assessment, checked) => attemptService.addAssessment(assessment, checked)
+    }));
     const interviewService = new InterviewService({
         interviewRepository,
         pickProblems,
-        getSolved: async userId => (await historyService.getProgress(userId)).solved,
+        getSolved,
         getSecretProblems: () => contestRepository.getOpenProblemIds(),
         checkNotInContest: (user, problemId) => contestService.checkEntry(user, { problemId })
     });

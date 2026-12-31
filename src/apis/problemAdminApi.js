@@ -1,5 +1,5 @@
-const { contestProblemInfoSchema, pickedProblemsSchema } = require('codedex-shared/contracts');
-const { NotFoundError, ServiceUnavailableError } = require('codedex-shared/server');
+const { checkedAnswersSchema, contestProblemInfoSchema, pickedProblemsSchema, pickedQuestionsSchema } = require('codedex-shared/contracts');
+const { BadRequestError, NotFoundError, ServiceUnavailableError } = require('codedex-shared/server');
 
 const { problemClient } = require('../config/axiosInstance');
 const logger = require('../config/logger');
@@ -44,6 +44,22 @@ async function pickProblems(wanted) {
     }
 }
 
+/** About questions without code, whose keys only the problem service has. What it refuses is the fault of the user. */
+async function askAboutQuestions(path, body) {
+    try {
+        return (await problemClient.post(`${PROBLEM_ADMIN_SERVICE_URL}/internal/questions/${path}`, body)).data.data;
+    } catch(error) {
+        const { status, data } = error.response ?? {};
+        if(status === 404) throw new NotFoundError(path === 'pick' ? 'List' : 'Question', body.listId ?? '');
+        if(status === 400) throw new BadRequestError(data.message);
+        logger.error({ err: error }, 'could not ask about questions');
+        throw new ServiceUnavailableError('problem service');
+    }
+}
+const showQuestions = body => askAboutQuestions('show', body);
+const checkAnswers = async body => checkedAnswersSchema.parse(await askAboutQuestions('check', body));
+const pickQuestions = async body => pickedQuestionsSchema.parse(await askAboutQuestions('pick', body));
+
 /** Shows the problems of a contest to everyone. Those that are public already stay as they are. */
 async function publishReserved(ids) {
     await problemClient.post(`${PROBLEM_ADMIN_SERVICE_URL}/internal/problems/publish-reserved`, { ids });
@@ -56,6 +72,9 @@ async function fetchDailyProblem(date) {
 }
 
 module.exports = {
+    checkAnswers,
+    pickQuestions,
+    showQuestions,
     fetchDailyProblem,
     fetchContestProblem,
     pickProblems,

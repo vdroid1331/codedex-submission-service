@@ -200,7 +200,7 @@ class ContestAdminService {
             try {
                 return { problemId, points, ...(await this.fetchContestProblem(problemId)).info };
             } catch(error) {
-                if(error instanceof NotFoundError) throw new BadRequestError(`Problem ${problemId} is neither published nor reserved for a contest`);
+                if(error instanceof NotFoundError) throw new BadRequestError(`Problem ${problemId} is no problem with code that is published or reserved for a contest`);
                 throw error;
             }
         }));
