@@ -1,6 +1,6 @@
 // Submits programs with a known verdict through the public API and checks what
 // gets saved, and what users read about it. All services have to be running, and the sample problem seeded.
-const { isScriptLanguage, isTableLanguage } = require('codedex-shared/contracts');
+const { isScriptLanguage, isTableLanguage, isTensorLanguage } = require('codedex-shared/contracts');
 
 const { findProblem, judge } = require('./client');
 
@@ -8,6 +8,7 @@ const AT_ONCE = 8; // or the last ones would spend their time in the queue
 const PROBLEM_TITLE = 'Maximum Subarray';
 const TABLE_PROBLEM_TITLE = 'Customers Who Never Ordered';
 const SCRIPT_PROBLEM_TITLE = 'Pages That Fail';
+const TENSOR_PROBLEM_TITLE = 'Softmax Without Overflow';
 
 const cpp = (body) => `class Solution {\npublic:\n    int maxSubArray(vector<int>& nums) {\n${body}\n    }\n};`;
 const java = (body) => `class Solution {\n    public int maxSubArray(int[] nums) {\n${body}\n    }\n}`;
@@ -31,6 +32,8 @@ const pandas = body => `import pandas as pd\ndef solve(customers, orders):\n${bo
 const neverOrderedPandas = "return customers[~customers['id'].isin(orders['customer_id'])][['name']].sort_values('name')";
 
 const pagesThatFail = "awk '$2 >= 500 { failed[$1]++ } END { for (page in failed) print failed[page], page }' access.log | sort -k1,1nr -k2";
+
+const torch = body => `def softmax(x):\n${body.split('\n').map(line => `    ${line}`).join('\n')}`;
 
 /** Programs that are the same in JavaScript and TypeScript. */
 const inBoth = (name, verdict, body, ...passed) => [
@@ -165,6 +168,17 @@ const cases = [
     ['uses too much memory', 'BASH', 'MLE', 'x=x; while :; do x=$x$x; done'],
     ['fork bomb', 'BASH', 'TLE', 'f() { f | f & }; f; while :; do :; done'],
 
+    ['correct', 'PYTORCH', 'AC', torch('return x.softmax(1)')],
+    ['has single precision', 'PYTORCH', 'AC', torch('return x.float().softmax(1)')],
+    ['has its own import', 'PYTORCH', 'AC', `import torch.nn.functional as f\n${torch('return f.softmax(x, dim=1)')}`],
+    ['prints for debugging', 'PYTORCH', 'AC', torch('print(x)\nreturn x.softmax(1)')],
+    ['has numbers that are too large', 'PYTORCH', 'WA', torch('return x.exp() / x.exp().sum(1, keepdim=True)'), 1],
+    ['does not fit', 'PYTORCH', 'RE', torch('return x @ x'), 0, /^Crashed on sample test 1\n\nTraceback[^]*"solution\.py", line 2, in softmax\n[^]*RuntimeError/],
+    ['syntax error', 'PYTORCH', 'CE', torch('return (0')],
+    ['takes too long', 'PYTORCH', 'TLE', torch('while True: pass')],
+    ['uses too much memory', 'PYTORCH', 'MLE', torch('kept = []\nwhile True: kept.append(torch.ones(1 << 20))')],
+    ['asks for too much memory at once', 'PYTORCH', 'MLE', torch('return torch.ones(1 << 50)')],
+
     ['single quotes in code', 'PYTHON', 'AC', python(`s = 'it"s $(whoami) \`id\`'\n${kadanePython}`)],
     ['prints forever', 'PYTHON', 'RE', python('while True: print("x" * 1000)')],
     ['fork bomb', 'PYTHON', 'TLE', python('import os\nwhile True:\n    try: os.fork()\n    except OSError: pass')],
@@ -182,10 +196,11 @@ const cases = [
 ];
 
 async function main() {
-    const [problem, tableProblem, scriptProblem] = await Promise.all([PROBLEM_TITLE, TABLE_PROBLEM_TITLE, SCRIPT_PROBLEM_TITLE].map(findProblem));
+    const [problem, tableProblem, scriptProblem, tensorProblem] = await Promise.all([PROBLEM_TITLE, TABLE_PROBLEM_TITLE, SCRIPT_PROBLEM_TITLE, TENSOR_PROBLEM_TITLE].map(findProblem));
+    const problemFor = language => isTableLanguage(language) ? tableProblem : isScriptLanguage(language) ? scriptProblem : isTensorLanguage(language) ? tensorProblem : problem;
 
     const check = async ([name, language, expected, code, passed, message]) => {
-        const result = await judge((isTableLanguage(language) ? tableProblem : isScriptLanguage(language) ? scriptProblem : problem)._id, language, code);
+        const result = await judge(problemFor(language)._id, language, code);
         const ok = result.status === expected && (passed === undefined || result.passed === passed)
             && (message === undefined || (message instanceof RegExp ? message.test(result.message) : result.message === message));
         console.log(`${ok ? 'ok  ' : 'FAIL'} ${language.padEnd(10)} ${name}: ${result.status} (${result.passed}/${result.total}, ${result.timeMs} ms)`);

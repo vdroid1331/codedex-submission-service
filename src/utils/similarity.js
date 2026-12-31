@@ -38,7 +38,7 @@ function toTokens(code, language) {
     let line = 0, from = 0;
     const isSql = language === 'SQL' || language === 'MYSQL';
     const keywords = isSql ? SQL_KEYWORDS : language === 'BASH' ? BASH_KEYWORDS : KEYWORDS;
-    const pattern = isSql ? SQL : language === 'BASH' ? BASH : language === 'PYTHON' || language === 'PANDAS' ? PYTHON : C_LIKE;
+    const pattern = isSql ? SQL : language === 'BASH' ? BASH : ['PYTHON', 'PANDAS', 'PYTORCH'].includes(language) ? PYTHON : C_LIKE;
     for(const match of (isSql ? code.toLowerCase() : code).matchAll(pattern)) {
         for(; from < match.index; from++) if(code[from] === '\n') line++;
         const { skip, text, number, name, sign } = match.groups;
