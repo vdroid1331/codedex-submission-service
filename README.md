@@ -99,7 +99,7 @@ These need all services running, the sample problems, and an access token in `CH
 
 | Command | What it checks |
 |---|---|
-| `npm run verdicts` | 108 programs with known verdicts |
+| `npm run verdicts` | 117 programs with known verdicts |
 | `npm run runs` | Runs on sample tests and on own inputs |
 | `node scripts/recovery.js` | That a submission survives a crash of the evaluator. The file explains how |
 
