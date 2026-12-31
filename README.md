@@ -88,7 +88,7 @@ Questions with options, a number or a text need no judge. Below `/api/v1`, and o
 | Route | What it does |
 |---|---|
 | `GET /attempts` | The answers, in pages, newest first. `problemId` narrows them |
-| `POST /attempts` | Takes `problemId` and `answer`, and says whether it is right. A right one comes with the explanation, a written one with the model answer |
+| `POST /attempts` | Takes `problemId`, `answer` and the `day` of the question, if it has one, and says whether it is right. A right one comes with the explanation, a written one with the model answer |
 | `GET /attempts/:id` | One answer |
 | `POST /attempts/:id/reveal` | Shows what is right after a wrong answer |
 | `PUT /attempts/:id/checklist` | What the user ticked for a written answer |
@@ -102,6 +102,7 @@ Questions with options, a number or a text need no judge. Below `/api/v1`, and o
 - **What is right** is only in the problem service. This service asks it for each answer, and while a test runs, it says nothing about right or wrong.
 - **Looking first doesn't count:** after the right answer was shown, a right one counts from the next day on.
 - **Written answers** are done, not solved, because nobody checks them. No answer brings coins. All of them count for the calendar, and right ones for streaks.
+- **Questions that change every day** are checked with the numbers of their day. That can be today or yesterday, for those who began before midnight. An old answer is shown with what was asked then. A timed test uses the day it began.
 - **Time** is the server's. A test that is over takes no answers, also if nobody ended it. Only one can run for each user: a unique index makes sure of that.
 - **Marks** can be negative for wrong answers. A question without an answer never costs any.
 

@@ -3,6 +3,8 @@ const { BadRequestError, checkOpen, ConflictError, NotFoundError } = require('co
 
 const toPagination = require('../utils/toPagination');
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 /** Answers to questions without code. Each user only has their own, also admins: some are about their life. */
 class AttemptService {
     /**
@@ -13,30 +15,32 @@ class AttemptService {
         Object.assign(this, { attemptRepository, assessmentRepository, checkAnswers, showQuestions, readSettings });
     }
 
-    async add(user, { problemId, answer }) {
+    /** `day` is the one of the question. After midnight, there is still time to answer the one of yesterday. */
+    async add(user, { problemId, answer, day = toDay() }) {
         checkOpen(await this.readSettings(), 'submissions', user);
-        const [checked] = await this.checkAnswers({ userId: user.id, answers: [{ problemId, answer }] });
-        if(checked.isOutdated) throw new ConflictError('This question was changed in the meantime. Load it again.');
         const now = new Date();
-        const [attempt] = await this.#toAttempts(user.id, [{ ...checked, answer }], now);
+        if(day !== toDay(now) && day !== toDay(now.getTime() - DAY_MS)) throw new ConflictError('This question has other numbers by now. Load it again.');
+        const [checked] = await this.checkAnswers({ userId: user.id, answers: [{ problemId, answer }], day });
+        if(checked.isOutdated) throw new ConflictError('This question was changed in the meantime. Load it again.');
+        const [attempt] = await this.#toAttempts(user.id, [{ ...checked, answer }], day);
         // Nothing is left to find out after a right answer, and written ones are compared with the model
         const isRevealed = checked.isRight !== false;
         return this.#describe(await this.attemptRepository.create({ ...attempt, ...(isRevealed && { revealedAt: now }) }));
     }
 
     /** What a timed test leaves behind. It can be called again. */
-    async addAssessment({ _id, userId, endsAt }, checked) {
+    async addAssessment({ _id, userId, startedAt, endsAt }, checked) {
         const assessmentId = String(_id);
-        const attempts = await this.#toAttempts(userId, checked, endsAt);
+        const attempts = await this.#toAttempts(userId, checked, toDay(startedAt));
         await this.attemptRepository.addMissing(attempts.map(attempt => ({ ...attempt, assessmentId, createdAt: endsAt, revealedAt: new Date() })));
     }
 
-    async #toAttempts(userId, checked, date) {
+    async #toAttempts(userId, checked, day) {
         const ids = checked.map(({ problemId }) => problemId);
-        const since = startOfDay(toDay(date));
+        const since = startOfDay(day);
         const seen = new Set((await Promise.all([this.attemptRepository, this.assessmentRepository].map(repository => repository.getRevealed(userId, ids, since)))).flat());
         return checked.map(({ problemId, kind, answer, isRight, checklist }) => ({
-            userId, problemId, kind, answer, isRight, isSolve: isRight === true && !seen.has(problemId),
+            userId, problemId, kind, day, answer, isRight, isSolve: isRight === true && !seen.has(problemId),
             ...(checklist && { checklist: checklist.map(text => ({ text, isTicked: false })) })
         }));
     }
@@ -71,9 +75,9 @@ class AttemptService {
     }
 
     async #describe(attempt) {
-        const { userId, problemId, answer, checklist, isSolve, revealedAt } = attempt;
-        const review = revealedAt && (await this.showQuestions({ userId, ids: [problemId], hasReview: true }))[0].review;
-        return { ...toSummary(attempt), answer, isSolve, ...(review && { review }), ...(checklist && { checklist }) };
+        const { userId, problemId, answer, checklist, isSolve, revealedAt, createdAt, day = toDay(createdAt) } = attempt;
+        const [{ description, question, review }] = await this.showQuestions({ userId, ids: [problemId], hasReview: Boolean(revealedAt), day });
+        return { ...toSummary(attempt), answer, isSolve, ...(question?.day && { asked: { description, question } }), ...(review && { review }), ...(checklist && { checklist }) };
     }
 }
 

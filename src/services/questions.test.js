@@ -4,7 +4,7 @@ const { hasDatabases } = require('../testEnv');
 const test = require('node:test');
 const assert = require('node:assert');
 
-const { DEFAULT_SETTINGS } = require('codedex-shared/contracts');
+const { DEFAULT_SETTINGS, toDay } = require('codedex-shared/contracts');
 
 test('questions without code', { skip: !hasDatabases && 'set TEST_DB_URL and TEST_REDIS_PORT' }, async t => {
     const mongoose = require('mongoose');
@@ -24,14 +24,19 @@ test('questions without code', { skip: !hasDatabases && 'set TEST_DB_URL and TES
     const TEXT = { type: 'written', text: 'Because' };
     const DAY_MS = 24 * 60 * 60 * 1000;
 
-    let settings, isDown, picked;
+    let settings, isDown, picked, askedDays;
     // Stands in for the problem service: 1 is right, and 3 was an answer to an older question
-    const checkAnswers = async ({ answers }) => {
+    const checkAnswers = async ({ answers, day }) => {
+        askedDays.push(day);
         if(isDown) throw Object.assign(new Error('down'), { statusCode: 503 });
         return answers.map(({ problemId, answer }) => problemId === W ? { problemId, kind: 'written', isOutdated: false, checklist: ['one', 'two'] }
             : answer.value === 3 ? { problemId, kind: 'choice', isOutdated: true } : { problemId, kind: 'choice', isOutdated: false, isRight: answer.value === 1 });
     };
-    const showQuestions = async ({ ids, hasReview }) => ids.map(problemId => ({ problemId, title: problemId[0], ...(hasReview && { review: { explanation: 'why' } }) }));
+    // B has other numbers every day
+    const showQuestions = async ({ ids, hasReview, day }) => ids.map(problemId => ({
+        problemId, title: problemId[0], description: `text of ${day}`, question: { type: 'number', unit: '', ...(problemId === B && { day }) },
+        ...(hasReview && { review: { explanation: 'why' } })
+    }));
     const attemptRepository = new AttemptRepository();
     const assessmentRepository = new AssessmentRepository();
     const readSettings = async () => settings;
@@ -43,12 +48,12 @@ test('questions without code', { skip: !hasDatabases && 'set TEST_DB_URL and TES
         getSolved: async userId => (await history.getProgress(userId)).solved,
         addAttempts: (...args) => attempts.addAssessment(...args)
     });
-    const answer = (problemId, answer, user = ANN) => attempts.add(user, { problemId, answer });
+    const answer = (problemId, answer, user = ANN, day) => attempts.add(user, { problemId, answer, day });
     const START = { count: 3, minutes: 10, marking: { right: 4, wrong: 1 } };
 
     t.before(() => mongoose.connect(process.env.ATLAS_DB_URL, { dbName: 'codedex_answers_test' }));
     t.beforeEach(async () => {
-        [settings, isDown] = [DEFAULT_SETTINGS, false];
+        [settings, isDown, askedDays] = [DEFAULT_SETTINGS, false, []];
         await mongoose.connection.dropDatabase();
         await Promise.all([Assessment, Attempt].map(model => model.syncIndexes()));
     });
@@ -75,6 +80,28 @@ test('questions without code', { skip: !hasDatabases && 'set TEST_DB_URL and TES
         assert.strictEqual((await answer(A, RIGHT, BOB)).isSolve, true, 'others have not seen it');
         await Attempt.collection.updateMany({ userId: 'ann' }, { $set: { revealedAt: new Date(Date.now() - DAY_MS) } });
         assert.strictEqual((await answer(A, RIGHT)).isSolve, true);
+    });
+
+    await t.test('an answer belongs to the day of its question, which is over one day later', async () => {
+        const [today, yesterday, before] = [0, 1, 2].map(days => toDay(Date.now() - days * DAY_MS));
+        const { id, asked } = await answer(B, WRONG, ANN, yesterday);
+        assert.deepStrictEqual(asked, { description: `text of ${yesterday}`, question: { type: 'number', unit: '', day: yesterday } });
+        assert.deepStrictEqual((await attempts.get(ANN, id)).asked, asked);
+        assert.strictEqual((await answer(B, RIGHT)).asked.question.day, today);
+        assert.deepStrictEqual(askedDays, [yesterday, today]);
+        await assert.rejects(answer(B, RIGHT, ANN, before), { statusCode: 409 });
+        await assert.rejects(answer(B, RIGHT, ANN, toDay(Date.now() + DAY_MS)), { statusCode: 409 });
+        assert.strictEqual((await answer(A, RIGHT)).asked, undefined);
+    });
+
+    await t.test('a timed test is marked with the numbers of the day it began', async () => {
+        const { id } = await tests.start(ANN, START);
+        const began = new Date(Date.now() - DAY_MS);
+        await Assessment.collection.updateMany({}, { $set: { startedAt: began, endsAt: new Date(began.getTime() + 600000), 'questions.1.answer': RIGHT } });
+        const { questions } = await tests.get(ANN, id);
+        assert.deepStrictEqual([questions[1].question.day, questions[1].isRight, askedDays], [toDay(began), true, [toDay(began)]]);
+        const { attempts: [{ id: attemptId }] } = await attempts.list(ANN, { problemId: B, page: 1, limit: 5 });
+        assert.strictEqual((await attempts.get(ANN, attemptId)).asked.question.day, toDay(began));
     });
 
     await t.test('a written answer is done, not solved, and brings no day of a streak', async () => {
