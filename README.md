@@ -6,7 +6,7 @@ All routes but `/health`, `/activity`, `/ratings`, and looking at contests and s
 
 | Route | What it does |
 |---|---|
-| `POST /api/v1/submissions` | Takes `problemId`, `language` and `code`, and optionally the browser's `timeZone`, and a `contestId` or an `interviewId`. Answers with the submission's id, before it is judged |
+| `POST /api/v1/submissions` | Takes `problemId`, `language` and `code`, and optionally a `contestId` or an `interviewId`. Answers with the submission's id, before it is judged |
 | `GET /api/v1/submissions` | The user's own, newest first, without code. `problemId`, `status` and `language` narrow the list. `page` starts at 1 and `limit` can be up to 100. The answer has a `pagination` object with `page`, `limit`, `total` and `totalPages` |
 | `GET /api/v1/submissions/:id` | The code and the status, and the verdict once there is one |
 | `GET /api/v1/submissions/:id/ranking` | How the time and memory of an accepted submission compare with others: a histogram, and how many percent needed more |
@@ -106,7 +106,7 @@ These need all services running, the sample problems, and an access token in `CH
 ## Streaks and rankings
 
 - Days that were filled in with coins count, too. They come from the auth service. Without it, streaks are shorter for a while, and everything else still works.
-- A submission counts for the day it was where the user is, so the day is saved with it. A streak is days in a row with an accepted submission. Today's can still be missing.
+- A submission counts for the day it was in India, wherever the user is. The day comes from the time of the submission, so older ones follow the same rule. A streak is days in a row with an accepted submission. Today's can still be missing.
 - A ranking compares with the best result of each other user for the same problem and language, so nobody counts twice. It needs at least 5 of them.
 - **Coins:** an accepted submission goes into `DailyQueue`. If it solved the daily problem on its day, the auth service hears about it through `CoinQueue`, like about everyone in a rated contest. Both queues try again after an error.
 

@@ -1,7 +1,7 @@
+const { toDay } = require('codedex-shared/contracts');
 const { ConflictError, NotFoundError } = require('codedex-shared/server');
 
 const { mayRead } = require('../utils/access');
-const { dayIn, toTimeZone } = require('../utils/day');
 const rank = require('../utils/ranking');
 const { findMissedDays, toStreaks } = require('../utils/streaks');
 const toPagination = require('../utils/toPagination');
@@ -49,14 +49,13 @@ class HistoryService {
     async getActivity(userId, { page, limit }) {
         // Or everyone could look up what the frozen standings of a contest hide
         const exceptContests = await this.getOpenContests();
-        const [days, problems, accepted, timeZone, filled] = await Promise.all([
+        const [days, problems, accepted, filled] = await Promise.all([
             this.submissionRepository.countPerDay(userId, new Date(Date.now() - YEAR_MS)),
             this.submissionRepository.getProblems(userId, { exceptContests }),
             this.submissionRepository.getAccepted(userId),
-            this.submissionRepository.getTimeZone(userId),
             this.fetchFilledDays(userId)
         ]);
-        const today = dayIn(toTimeZone(timeZone));
+        const today = toDay();
         const kept = [...new Set([...accepted.days, ...filled])].sort();
         const solved = problems
             .filter(({ solvedAt }) => solvedAt)

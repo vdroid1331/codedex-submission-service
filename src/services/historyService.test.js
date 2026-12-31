@@ -28,8 +28,7 @@ test('tells solved problems from attempted ones', async () => {
     const service = new HistoryService({ getOpenContests: async () => [], fetchFilledDays: async () => [], submissionRepository: {
         getProblems: async () => [{ _id: 'a', solvedAt: day(1) }, { _id: 'b', solvedAt: null }, { _id: 'c', solvedAt: day(2) }],
         countPerDay: async () => [{ _id: '2026-01-01', count: 3 }],
-        getAccepted: async () => ({ days: ['2026-01-01', '2026-01-02'], languages: ['CPP'] }),
-        getTimeZone: async () => undefined
+        getAccepted: async () => ({ days: ['2026-01-01', '2026-01-02'], languages: ['CPP'] })
     } });
     assert.deepStrictEqual(userProgressSchema.parse(await service.getProgress('u')), { solved: ['a', 'c'], attempted: ['b'] });
     const { activity, pagination } = await service.getActivity('u', { page: 1, limit: 1 });

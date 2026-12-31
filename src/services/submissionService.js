@@ -4,7 +4,6 @@ const { BadRequestError, hasPermission, NotFoundError } = require('codedex-share
 const logger = require('../config/logger');
 const { mayRead } = require('../utils/access');
 const { checkJudgeOpen, checkTakesCode } = require('../utils/judgeOpen');
-const { dayIn, toTimeZone } = require('../utils/day');
 const { toJob, toProgram } = require('../utils/submissionJob');
 
 const STUCK_AFTER_MS = 2 * 60 * 1000;
@@ -23,7 +22,7 @@ class SubmissionService {
         this.queueDailyCheck = queueDailyCheck;
     }
 
-    async addSubmission(user, { problemId, code, language, timeZone, contestId, interviewId }) {
+    async addSubmission(user, { problemId, code, language, contestId, interviewId }) {
         checkJudgeOpen(await this.readSettings(), 'submissions', user, language);
         const entry = await this.checkEntry(user, { problemId, contestId, interviewId });
         const problem = await this.fetchProblemDetails(problemId);
@@ -34,7 +33,7 @@ class SubmissionService {
         }
 
         const submission = await this.submissionRepository.createSubmission({
-            userId: user.id, problemId, code, language, timeZone: toTimeZone(timeZone), day: dayIn(toTimeZone(timeZone)), ...entry
+            userId: user.id, problemId, code, language, ...entry
         });
         try {
             await this.addSubmissionJob(toJob(submission, problem, program));
