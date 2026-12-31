@@ -10,6 +10,8 @@ typename typeof undefined unsigned using vector map set void while with yield`.t
 // In SQL, those are in any case
 const SQL_KEYWORDS = new Set('select from where group by having order join left right full inner outer on using with as union all distinct over partition rows range case when then else end in exists not and or is null limit offset values insert update delete'.split(' '));
 
+const BASH_KEYWORDS = new Set('if then elif else fi for while until do done case esac in function select local declare read echo printf cat grep sed awk gawk sort uniq cut paste tr head tail wc print getline next BEGIN END NR NF'.split(' '));
+
 const COMMON = String.raw`(?<text>"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|(?<number>\b\d[\w.]*)|(?<name>[A-Za-z_]\w*)|(?<sign>[-+*/%<>=!&|^]=|&&|\|\||<<|>>|\+\+|--|->|::|:=|[^\s\w])`;
 // Texts in JavaScript and Go can have line breaks. C++ has no other use for a backtick
 const C_LIKE = new RegExp(String.raw`(?<skip>//[^\n]*|/\*[\s\S]*?\*/|^[ \t]*(?:#include|#define|import|using)\b[^\n]*)|${COMMON.replace('(?<text>', '(?<text>`(?:\\\\.|[^`\\\\])*`|')}`, 'gm');
@@ -17,6 +19,9 @@ const PYTHON = new RegExp(String.raw`(?<skip>#[^\n]*|"""[\s\S]*?"""|'''[\s\S]*?'
 
 // MySQL has comments with # too
 const SQL = new RegExp(String.raw`(?<skip>--[^\n]*|#[^\n]*|/\*[\s\S]*?\*/)|${COMMON}`, 'gm');
+
+// Quotes are left alone: a whole program for awk or sed is between them
+const BASH = new RegExp(String.raw`(?<skip>(?:^|\s)#[^\n]*)|${COMMON.replace(/^.*?\|(?=\(\?<number>)/, '')}`, 'gm');
 
 /** Tokens in a row that count as one piece. Shorter ones are in every program */
 const PIECE = 10;
@@ -32,12 +37,13 @@ function toTokens(code, language) {
     const tokens = [];
     let line = 0, from = 0;
     const isSql = language === 'SQL' || language === 'MYSQL';
-    const isKeyword = name => isSql ? SQL_KEYWORDS.has(name) : KEYWORDS.has(name);
-    for(const match of (isSql ? code.toLowerCase() : code).matchAll(isSql ? SQL : language === 'PYTHON' || language === 'PANDAS' ? PYTHON : C_LIKE)) {
+    const keywords = isSql ? SQL_KEYWORDS : language === 'BASH' ? BASH_KEYWORDS : KEYWORDS;
+    const pattern = isSql ? SQL : language === 'BASH' ? BASH : language === 'PYTHON' || language === 'PANDAS' ? PYTHON : C_LIKE;
+    for(const match of (isSql ? code.toLowerCase() : code).matchAll(pattern)) {
         for(; from < match.index; from++) if(code[from] === '\n') line++;
         const { skip, text, number, name, sign } = match.groups;
         if(skip !== undefined) continue;
-        tokens.push({ kind: text ? 'T' : number ? 'N' : name ? (isKeyword(name) ? name : 'V') : sign, line });
+        tokens.push({ kind: text ? 'T' : number ? 'N' : name ? (keywords.has(name) ? name : 'V') : sign, line });
     }
     return tokens;
 }

@@ -130,6 +130,18 @@ test('copies in JavaScript are found, too', async () => {
     assert.ok(matches[0].similarity > 0.95, `${matches[0].similarity}`);
 });
 
+test('in Bash, a program for awk counts, although it is between quotes', async () => {
+    const code = (count, file, note) => `# ${note}
+awk '{ for (i = 1; i <= NF; i++) if (length($i) > 2) ${count}[$i]++ } END { for (word in ${count}) if (${count}[word] > 1) print word, ${count}[word] }' ${file} |
+    sort -k2,2nr -k1 | head -n 20 | while read -r word n; do
+        if ((n % 2 == 0)); then echo "$word $((n / 2))"; else echo "$word $n"; fi
+    done`;
+    const other = "tr -s ' ' '\\n' < words.txt | sort | uniq -c | sort -nr | sed 's/^ *//' | grep -v '^1 ' | cut -d ' ' -f 2 | paste -s -d , | tr , ' ' | rev | cut -c 1-80 | rev";
+    const matches = await findMatches([code('count', 'words.txt', "don't look"), other, code('seen', 'file.txt', 'mine')], 'BASH');
+    assert.strictEqual(matches.length, 1);
+    assert.ok(matches[0].similarity > 0.95, `${matches[0].similarity}`);
+});
+
 test('what everyone writes, starter code and short solutions are not suspicious', async () => {
     assert.deepStrictEqual(await findMatches(Array(12).fill(ORIGINAL), 'PYTHON'), []);
     assert.deepStrictEqual(await findMatches([ORIGINAL, RENAMED], 'PYTHON', ORIGINAL), []);
