@@ -1,6 +1,6 @@
 # CodeDex submission service
 
-Accepts submissions, sends them to the evaluator through `SubmissionQueue`, and saves the verdicts that come back through `EvaluationQueue`. It also runs the contests and practice interviews. [codedex-infra](https://github.com/vdroid1331/codedex-infra) explains how to run it with the other services.
+Accepts submissions, sends them to the evaluator through `SubmissionQueue`, and saves the verdicts that come back through `EvaluationQueue`. It also runs the contests, practice interviews and timed tests, and saves the answers to questions. [codedex-infra](https://github.com/vdroid1331/codedex-infra) explains how to run it with the other services.
 
 All routes but `/health`, `/activity`, `/ratings`, and looking at contests and standings need an access token of the [auth service](https://github.com/vdroid1331/codedex-auth-service) in `Authorization: Bearer …`. It decides who the user is. Submissions and runs of others look as if they didn't exist, unless the user has `submission:read:any`.
 
@@ -80,6 +80,30 @@ Below `/api/v1`, and only for the user's own:
 - **One at a time:** a unique index allows only one open interview per user, even if two requests come at once.
 - **Free** users can start 3 in 30 days. With premium, there is no limit.
 - **Score:** a solved problem gives 70 of 100 points, up to 20 more for speed, and 10 without a wrong try. For others, passed tests give up to 30. It is computed from the submissions and not stored.
+
+## Answers and timed tests
+
+Questions with options, a number or a text need no judge. Below `/api/v1`, and only for the user's own:
+
+| Route | What it does |
+|---|---|
+| `GET /attempts` | The answers, in pages, newest first. `problemId` narrows them |
+| `POST /attempts` | Takes `problemId` and `answer`, and says whether it is right. A right one comes with the explanation, a written one with the model answer |
+| `GET /attempts/:id` | One answer |
+| `POST /attempts/:id/reveal` | Shows what is right after a wrong answer |
+| `PUT /attempts/:id/checklist` | What the user ticked for a written answer |
+| `GET /assessments` | The timed tests, in pages, newest first |
+| `POST /assessments` | Starts one, with random questions or those of a list |
+| `GET /assessments/running` | The one that is running, if any |
+| `GET /assessments/:id` | The questions and what was answered. Once it is over, also what was right, and the marks |
+| `PUT /assessments/:id/answers` | Saves answers while it runs |
+| `POST /assessments/:id/end` | Ends it early |
+
+- **What is right** is only in the problem service. This service asks it for each answer, and while a test runs, it says nothing about right or wrong.
+- **Looking first doesn't count:** after the right answer was shown, a right one counts from the next day on.
+- **Written answers** are done, not solved, because nobody checks them. No answer brings coins. All of them count for the calendar, and right ones for streaks.
+- **Time** is the server's. A test that is over takes no answers, also if nobody ended it. Only one can run for each user: a unique index makes sure of that.
+- **Marks** can be negative for wrong answers. A question without an answer never costs any.
 
 ## Run it
 
