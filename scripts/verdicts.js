@@ -1,12 +1,13 @@
 // Submits programs with a known verdict through the public API and checks what
 // gets saved, and what users read about it. All services have to be running, and the sample problem seeded.
-const { isTableLanguage } = require('codedex-shared/contracts');
+const { isScriptLanguage, isTableLanguage } = require('codedex-shared/contracts');
 
 const { findProblem, judge } = require('./client');
 
 const AT_ONCE = 8; // or the last ones would spend their time in the queue
 const PROBLEM_TITLE = 'Maximum Subarray';
 const TABLE_PROBLEM_TITLE = 'Customers Who Never Ordered';
+const SCRIPT_PROBLEM_TITLE = 'Pages That Fail';
 
 const cpp = (body) => `class Solution {\npublic:\n    int maxSubArray(vector<int>& nums) {\n${body}\n    }\n};`;
 const java = (body) => `class Solution {\n    public int maxSubArray(int[] nums) {\n${body}\n    }\n}`;
@@ -28,6 +29,8 @@ const neverOrdered = 'SELECT name FROM customers WHERE NOT EXISTS (SELECT FROM o
 const neverOrderedMySql = neverOrdered.replace('SELECT FROM', 'SELECT 1 FROM');
 const pandas = body => `import pandas as pd\ndef solve(customers, orders):\n${body.split('\n').map(line => `    ${line}`).join('\n')}`;
 const neverOrderedPandas = "return customers[~customers['id'].isin(orders['customer_id'])][['name']].sort_values('name')";
+
+const pagesThatFail = "awk '$2 >= 500 { failed[$1]++ } END { for (page in failed) print failed[page], page }' access.log | sort -k1,1nr -k2";
 
 /** Programs that are the same in JavaScript and TypeScript. */
 const inBoth = (name, verdict, body, ...passed) => [
@@ -152,6 +155,16 @@ const cases = [
     ['takes too long', 'PANDAS', 'TLE', pandas('while True: pass')],
     ['uses too much memory', 'PANDAS', 'MLE', pandas("return pd.DataFrame({'name': [1.5] * 10 ** 9})")],
 
+    ['correct', 'BASH', 'AC', pagesThatFail],
+    ['only Bash itself, and the last line counts', 'BASH', 'AC', 'declare -A failed\nwhile read -r page status; do\n    if ((status >= 500)); then failed[$page]=$((${failed[$page]:-0} + 1)); fi\ndone < access.log\nfor page in "${!failed[@]}"; do echo "${failed[$page]} $page"; done | sort -k1,1nr -k2'],
+    ['ends with a command that finds nothing', 'BASH', 'AC', `${pagesThatFail}\ngrep nothing access.log`],
+    ['prints the file', 'BASH', 'WA', 'cat access.log', 0],
+    ['syntax error', 'BASH', 'CE', 'cat access.log\nif true; then', 0, /^solution\.sh: line 2: syntax error/],
+    ['unknown command', 'BASH', 'RE', '\nnosuchcommand access.log', 0, /^Crashed on sample test 1\n\nsolution\.sh: line 2: nosuchcommand: command not found/],
+    ['takes too long', 'BASH', 'TLE', 'while :; do :; done'],
+    ['uses too much memory', 'BASH', 'MLE', 'x=x; while :; do x=$x$x; done'],
+    ['fork bomb', 'BASH', 'TLE', 'f() { f | f & }; f; while :; do :; done'],
+
     ['single quotes in code', 'PYTHON', 'AC', python(`s = 'it"s $(whoami) \`id\`'\n${kadanePython}`)],
     ['prints forever', 'PYTHON', 'RE', python('while True: print("x" * 1000)')],
     ['fork bomb', 'PYTHON', 'TLE', python('import os\nwhile True:\n    try: os.fork()\n    except OSError: pass')],
@@ -169,10 +182,10 @@ const cases = [
 ];
 
 async function main() {
-    const [problem, tableProblem] = [await findProblem(PROBLEM_TITLE), await findProblem(TABLE_PROBLEM_TITLE)];
+    const [problem, tableProblem, scriptProblem] = await Promise.all([PROBLEM_TITLE, TABLE_PROBLEM_TITLE, SCRIPT_PROBLEM_TITLE].map(findProblem));
 
     const check = async ([name, language, expected, code, passed, message]) => {
-        const result = await judge((isTableLanguage(language) ? tableProblem : problem)._id, language, code);
+        const result = await judge((isTableLanguage(language) ? tableProblem : isScriptLanguage(language) ? scriptProblem : problem)._id, language, code);
         const ok = result.status === expected && (passed === undefined || result.passed === passed)
             && (message === undefined || (message instanceof RegExp ? message.test(result.message) : result.message === message));
         console.log(`${ok ? 'ok  ' : 'FAIL'} ${language.padEnd(10)} ${name}: ${result.status} (${result.passed}/${result.total}, ${result.timeMs} ms)`);
