@@ -5,6 +5,8 @@ const attemptSchema = new mongoose.Schema({
     userId: { type: String, required: true },
     problemId: { type: String, required: true },
     kind: { type: String, enum: ['choice', 'written'], required: true },
+    // Of the question, because some have other numbers every day
+    day: String,
     // An Answer of codedex-shared
     answer: { type: mongoose.Schema.Types.Mixed, required: true },
     // Written answers have no verdict

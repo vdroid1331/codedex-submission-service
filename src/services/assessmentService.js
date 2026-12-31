@@ -1,4 +1,4 @@
-const { scoreAssessment } = require('codedex-shared/contracts');
+const { scoreAssessment, toDay } = require('codedex-shared/contracts');
 const { BadRequestError, checkOpen, ConflictError, NotFoundError } = require('codedex-shared/server');
 
 const toPagination = require('../utils/toPagination');
@@ -73,7 +73,7 @@ class AssessmentService {
         const closed = await this.assessmentRepository.close(assessment._id, new Date());
         if(closed.markedAt) return closed; // another request was faster
         const answered = closed.questions.filter(({ answer }) => answer).map(({ problemId, answer }) => ({ problemId, answer }));
-        const checked = answered.length === 0 ? [] : (await this.checkAnswers({ userId: closed.userId, answers: answered }))
+        const checked = answered.length === 0 ? [] : (await this.checkAnswers({ userId: closed.userId, answers: answered, day: toDay(closed.startedAt) }))
             // A question that was changed during the test: no option of now was chosen
             .map((result, i) => ({ ...result, answer: answered[i].answer, isRight: result.isRight ?? false }));
         const results = new Map(checked.map(({ problemId, isRight }) => [problemId, isRight]));
@@ -90,9 +90,9 @@ class AssessmentService {
     }
 
     async #describe(assessment) {
-        const { userId, questions } = assessment;
+        const { userId, questions, startedAt } = assessment;
         const summary = toSummary(assessment);
-        const shown = await this.showQuestions({ userId, ids: questions.map(({ problemId }) => problemId), hasReview: !summary.isRunning });
+        const shown = await this.showQuestions({ userId, ids: questions.map(({ problemId }) => problemId), hasReview: !summary.isRunning, day: toDay(startedAt) });
         return {
             ...summary, now: new Date().toISOString(),
             questions: questions.map(({ answer, isFlagged, isRight }, i) => ({ ...shown[i], answer, isFlagged, isRight }))
