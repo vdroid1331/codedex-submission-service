@@ -236,6 +236,10 @@ async function main() {
         if(!ok) console.log(`     expected ${expected}. ${result.message}`);
         return ok;
     };
+    // The first program of a language waits for its image. Building one keeps all processors busy, and others would take too long meanwhile
+    const firsts = new Map(cases.toReversed().map(([, language, , code]) => [language, code]));
+    await Promise.all([...firsts].map(([language, code]) => judge(problemFor(language)._id, language, code)));
+
     const waiting = [...cases];
     const results = [];
     await Promise.all(Array.from({ length: AT_ONCE }, async () => {
