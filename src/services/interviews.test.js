@@ -22,7 +22,9 @@ test('interviews', { skip: !hasDatabases && 'set TEST_DB_URL and TEST_REDIS_PORT
         interviewRepository: new InterviewRepository(),
         pickProblems: async wanted => (asked = wanted, problems.slice(0, wanted.company === 'Tiny' ? 1 : wanted.count)),
         getSolved: async () => ['solved'], getSecretProblems: async () => ['secret'],
-        checkNotInContest: async () => { if(inContest) throw new Error('in a contest'); }
+        checkNotInContest: async () => { if(inContest) throw new Error('in a contest'); },
+        showQuestions: async () => [{ question: { type: 'design', estimates: [{ text: 'Writes?', unit: 'per second' }] }, review: { explanation: 'model' } }],
+        getAttempt: async (userId, id) => userId === 'ann' && id === 'sent' ? { answer: { type: 'design', texts: { api: 'POST /links' }, estimates: [40] } } : null
     });
 
     t.before(() => mongoose.connect(process.env.ATLAS_DB_URL, { dbName: 'codedex_interviews_test' }));
@@ -85,6 +87,21 @@ test('interviews', { skip: !hasDatabases && 'set TEST_DB_URL and TEST_REDIS_PORT
         inContest = false;
         await service.end(ANN, id);
         await assert.rejects(service.checkEntry(ANN, entry), { statusCode: 409 });
+    });
+
+    await t.test('an interview about system design has one problem, and ends with an answer', async () => {
+        const { id, problemCount, score } = await service.start(ANN, { ...WANTED, kind: 'design' });
+        assert.deepStrictEqual([problemCount, asked.kind, asked.count, score], [1, 'design', 1, undefined]);
+        const before = await service.getSource('ann', id);
+        assert.deepStrictEqual([before.kind, before.isRunning, before.problems], ['design', true, [{ problemId: A, tries: 0, model: 'model' }]]);
+
+        await service.finish(id, 'sent');
+        await service.finish(id, 'late');
+        const over = await service.get(ANN, id);
+        assert.deepStrictEqual([over.isRunning, over.solvedCount, over.problems[0].attemptId, 'score' in over], [false, 1, 'sent', false]);
+        const after = await service.getSource('ann', id);
+        assert.deepStrictEqual([after.isRunning, after.problems[0].design], [false, 'Estimates:\nWrites? 40 per second\n\nAPI:\nPOST /links']);
+        await assert.rejects(service.checkEntry(ANN, { problemId: A, interviewId: id }), { statusCode: 409 });
     });
 
     await t.test('the report follows from the submissions', async () => {

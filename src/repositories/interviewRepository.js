@@ -31,6 +31,12 @@ class InterviewRepository {
         await Interview.updateOne({ _id: id, isOpen: true, endsAt: { $gt: now } }, { isOpen: false, endsAt: now });
     }
 
+    /** The first answer counts. */
+    async finish(id, attemptId, now) {
+        await Interview.updateOne({ _id: id, attemptId: { $exists: false } }, { attemptId });
+        await this.end(id, now);
+    }
+
     countSince(userId, since) {
         return Interview.countDocuments({ userId, startedAt: { $gt: since } });
     }

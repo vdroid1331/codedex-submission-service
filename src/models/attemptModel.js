@@ -17,6 +17,8 @@ const attemptSchema = new mongoose.Schema({
     revealedAt: Date,
     // As it was when the answer was sent
     checklist: { type: [{ _id: false, text: String, isTicked: Boolean }], default: undefined },
+    // Of a design: which estimates are close enough
+    estimates: { type: [Boolean], default: undefined },
     // If it was in a timed test
     assessmentId: String
 }, { timestamps: { createdAt: true, updatedAt: false } });

@@ -1,4 +1,4 @@
-const { FREE_INTERVIEW_DAYS, FREE_INTERVIEWS, isJudged, scoreInterview } = require('codedex-shared/contracts');
+const { designToText, FREE_INTERVIEW_DAYS, FREE_INTERVIEWS, isJudged, scoreInterview } = require('codedex-shared/contracts');
 const { BadRequestError, ConflictError, ForbiddenError, hasPermission, NotFoundError } = require('codedex-shared/server');
 
 const toPagination = require('../utils/toPagination');
@@ -12,19 +12,24 @@ const isPremium = user => hasPermission(user, 'premium:use');
 class InterviewService {
     /**
      * @param pickProblems asks the problem service for problems
-     * @param getSolved the ids of the problems a user has solved
+     * @param getSolved the ids of the problems a user has solved, or answered if nothing judges them
      * @param getSecretProblems the ids of those in contests that aren't over
      * @param checkNotInContest throws if this problem has to be submitted in a contest
+     * @param showQuestions asks the problem service for questions without code, with the model answer
+     * @param getAttempt an answer to one of those
      */
-    constructor({ interviewRepository, pickProblems, getSolved, getSecretProblems, checkNotInContest }) {
+    constructor({ interviewRepository, pickProblems, getSolved, getSecretProblems, checkNotInContest, showQuestions, getAttempt }) {
         this.interviewRepository = interviewRepository;
         this.pickProblems = pickProblems;
         this.getSolved = getSolved;
         this.getSecretProblems = getSecretProblems;
         this.checkNotInContest = checkNotInContest;
+        this.showQuestions = showQuestions;
+        this.getAttempt = getAttempt;
     }
 
-    async start(user, { kind, minutes, count, difficulty, company }) {
+    async start(user, { kind, minutes, count: wanted, difficulty, company }) {
+        const count = kind === 'design' ? 1 : wanted; // one takes the whole time
         if(company && !isPremium(user)) throw new ForbiddenError('Interviews of a company are part of premium');
         const now = new Date();
         await this.interviewRepository.closeExpired(user.id, now);
@@ -68,17 +73,31 @@ class InterviewService {
         return toDetails(interview, await this.interviewRepository.getSubmissions([id]));
     }
 
-    /** For the AI interviewer: how it goes, with the user's best code for each problem. */
+    /** For the AI interviewer: how it goes, with the user's best code for each problem, or their design. */
     async getSource(userId, id) {
         const interview = await this.#read({ id: userId }, id);
+        if(interview.kind === 'design') return this.#getDesign(interview);
         const submissions = await this.interviewRepository.getSubmissions([id], { hasCode: true });
-        const { minutes, startedAt, endsAt } = interview;
         return {
-            minutes, isRunning: isRunning(interview), secondsUsed: Math.round((Math.min(Date.now(), endsAt) - startedAt) / 1000), waiting: countWaiting(submissions),
+            ...toProgress(interview), waiting: countWaiting(submissions),
             problems: toBest(interview, submissions).map(({ problemId, tries, solvedAt, best }) => ({
                 problemId, tries, solvedAt, ...(best && { best: { language: best.language, code: best.code, status: best.status, passed: best.passed, total: best.total } })
             }))
         };
+    }
+
+    async #getDesign(interview) {
+        const { userId, problems: [{ problemId }], attemptId } = interview;
+        const [[{ question, review }], attempt] = await Promise.all([this.showQuestions({ userId, ids: [problemId], hasReview: true }), attemptId && this.getAttempt(userId, attemptId)]);
+        return {
+            ...toProgress(interview), waiting: 0,
+            problems: [{ problemId, tries: attempt ? 1 : 0, model: review.explanation, ...(attempt && { design: designToText(attempt.answer, question.estimates) }) }]
+        };
+    }
+
+    /** With the answer to an interview about system design. */
+    async finish(id, attemptId) {
+        await this.interviewRepository.finish(id, attemptId, new Date());
     }
 
     async end(user, id) {
@@ -106,6 +125,11 @@ class InterviewService {
 
 const isRunning = ({ isOpen, endsAt }) => isOpen && endsAt > new Date();
 
+const toProgress = interview => ({
+    kind: interview.kind, minutes: interview.minutes, isRunning: isRunning(interview),
+    secondsUsed: Math.round((Math.min(Date.now(), interview.endsAt) - interview.startedAt) / 1000)
+});
+
 const countWaiting = submissions => submissions.filter(({ status }) => !isJudged(status)).length;
 
 /** How each problem went, with the submission that counts: the accepted one, or else the best. */
@@ -123,7 +147,7 @@ function toBest({ problems, startedAt }, submissions) {
 }
 
 const toResults = (interview, submissions) => toBest(interview, submissions).map(({ best, ...result }) =>
-    ({ ...result, ...(best && { passed: best.passed, total: best.total, language: best.language }) }));
+    ({ ...result, ...(best && { passed: best.passed, total: best.total, language: best.language }), ...(interview.attemptId && { attemptId: interview.attemptId }) }));
 
 const share = ({ passed = 0, total = 0 }) => total > 0 ? passed / total : 0;
 
@@ -131,7 +155,7 @@ function toSummary(interview, results) {
     const { _id, kind, minutes, difficulty, company, startedAt, endsAt, problems } = interview;
     return {
         id: String(_id), kind, minutes, difficulty, company, startedAt: startedAt.toISOString(), endsAt: endsAt.toISOString(),
-        isRunning: isRunning(interview), problemCount: problems.length, solvedCount: results.filter(({ solvedAt }) => solvedAt !== undefined).length
+        isRunning: isRunning(interview), problemCount: problems.length, solvedCount: results.filter(({ solvedAt, attemptId }) => solvedAt !== undefined || attemptId).length
     };
 }
 
@@ -140,7 +164,7 @@ function toDetails(interview, submissions) {
     const summary = toSummary(interview, problems);
     return {
         ...summary, now: new Date().toISOString(), problems, waiting: countWaiting(submissions),
-        ...(!summary.isRunning && { score: scoreInterview({ minutes: interview.minutes, problems }) })
+        ...(!summary.isRunning && interview.kind !== 'design' && { score: scoreInterview({ minutes: interview.minutes, problems }) })
     };
 }
 

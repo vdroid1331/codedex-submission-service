@@ -12,6 +12,8 @@ const interviewSchema = new mongoose.Schema({
         _id: false,
         problemId: { type: String, required: true }, title: { type: String, required: true }, slug: String, difficulty: { type: String, enum: DIFFICULTIES, required: true }
     }],
+    // About system design: the answer that was sent
+    attemptId: String,
     startedAt: { type: Date, required: true },
     // When the user ended it, or when the time is over
     endsAt: { type: Date, required: true },
