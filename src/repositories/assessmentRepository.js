@@ -18,6 +18,15 @@ class AssessmentRepository {
         return Assessment.findOne({ _id: id, userId }).lean();
     }
 
+    getMany(userId, ids) {
+        return Assessment.find({ _id: { $in: ids }, userId }).lean();
+    }
+
+    /** Only if the round it was made for could not start. */
+    async delete(id) {
+        await Assessment.deleteOne({ _id: id });
+    }
+
     getRunning(userId, now) {
         return Assessment.findOne({ userId, isOpen: true, endsAt: { $gt: now } }).lean();
     }

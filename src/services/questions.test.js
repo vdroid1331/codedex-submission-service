@@ -139,7 +139,7 @@ test('questions without code', { skip: !hasDatabases && 'set TEST_DB_URL and TES
         const sent = await attempts.add(ANN, { problemId: W, answer: design, interviewId: A });
         assert.deepStrictEqual([sent.answer, sent.estimates, sent.isRevealed, sent.points], [design, [true, null], true, 1]);
         assert.ok(!('drawing' in checked[0].answer));
-        assert.deepStrictEqual(finished, [A, sent.id]);
+        assert.deepStrictEqual(finished, [A, W, { attemptId: sent.id, isRight: undefined }]);
         assert.deepStrictEqual((await attempts.get(ANN, sent.id)).answer, design);
         await assert.rejects(attempts.add(ANN, { problemId: W, answer: design, interviewId: B }), { statusCode: 409 });
         assert.strictEqual(await Attempt.countDocuments(), 1);

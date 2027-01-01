@@ -1,4 +1,4 @@
-const { checkedAnswersSchema, contestProblemInfoSchema, pickedProblemsSchema, pickedQuestionsSchema, projectRunInfoSchema } = require('codedex-shared/contracts');
+const { checkedAnswersSchema, contestProblemInfoSchema, loopSchema, pickedProblemsSchema, pickedQuestionsSchema, projectRunInfoSchema } = require('codedex-shared/contracts');
 const { BadRequestError, NotFoundError, ServiceUnavailableError } = require('codedex-shared/server');
 
 const { problemClient } = require('../config/axiosInstance');
@@ -41,6 +41,17 @@ async function fetchProjectRunInfo(project, milestone) {
     } catch(error) {
         if(error.response?.status === 404) throw new NotFoundError('Project', project);
         logger.error({ err: error, project }, 'could not fetch the project');
+        throw new ServiceUnavailableError('problem service');
+    }
+}
+
+/** What the rounds of an interview loop ask. */
+async function fetchLoop(slug) {
+    try {
+        return loopSchema.parse((await problemClient.get(`${PROBLEM_ADMIN_SERVICE_URL}/internal/loops/${slug}`)).data.data);
+    } catch(error) {
+        if(error.response?.status === 404) throw new NotFoundError('Loop', slug);
+        logger.error({ err: error, slug }, 'could not fetch the loop');
         throw new ServiceUnavailableError('problem service');
     }
 }
@@ -89,6 +100,7 @@ module.exports = {
     showQuestions,
     fetchDailyProblem,
     fetchContestProblem,
+    fetchLoop,
     pickProblems,
     publishReserved,
     fetchProblemDetails,

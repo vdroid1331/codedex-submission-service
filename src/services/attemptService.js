@@ -10,7 +10,7 @@ class AttemptService {
     /**
      * @param checkAnswers asks the problem service, which has the keys
      * @param showQuestions the same questions for a user, with the review if they have answered
-     * @param interviews the InterviewService, for designs that were made in an interview
+     * @param interviews the InterviewService, for answers that were given in an interview
      */
     constructor({ attemptRepository, assessmentRepository, checkAnswers, showQuestions, readSettings, interviews }) {
         Object.assign(this, { attemptRepository, assessmentRepository, checkAnswers, showQuestions, readSettings, interviews });
@@ -28,8 +28,7 @@ class AttemptService {
         // Nothing is left to find out after a right answer, and written ones are compared with the model
         const isRevealed = checked.isRight !== false;
         const created = await this.attemptRepository.create({ ...attempt, ...(isRevealed && { revealedAt: now }) });
-        // Now the user sees the model answer, so there is nothing more to ask
-        if(interviewId) await this.interviews.finish(interviewId, String(created._id));
+        if(interviewId) await this.interviews.finish(interviewId, problemId, { attemptId: String(created._id), isRight: checked.isRight });
         return this.#describe(created);
     }
 
