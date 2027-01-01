@@ -1,4 +1,4 @@
-const { checkedAnswersSchema, contestProblemInfoSchema, pickedProblemsSchema, pickedQuestionsSchema } = require('codedex-shared/contracts');
+const { checkedAnswersSchema, contestProblemInfoSchema, pickedProblemsSchema, pickedQuestionsSchema, projectRunInfoSchema } = require('codedex-shared/contracts');
 const { BadRequestError, NotFoundError, ServiceUnavailableError } = require('codedex-shared/server');
 
 const { problemClient } = require('../config/axiosInstance');
@@ -29,6 +29,18 @@ async function fetchProblem(problemId, path) {
             throw new NotFoundError('Problem', problemId);
         }
         logger.error({ err: error, problemId }, 'could not fetch the problem');
+        throw new ServiceUnavailableError('problem service');
+    }
+}
+
+/** In what the program of a project runs. Without a milestone, the whole program is meant. */
+async function fetchProjectRunInfo(project, milestone) {
+    try {
+        const { data } = await problemClient.get(`${PROBLEM_ADMIN_SERVICE_URL}/internal/projects/${project}/run-info`, { params: { milestone } });
+        return projectRunInfoSchema.parse(data.data);
+    } catch(error) {
+        if(error.response?.status === 404) throw new NotFoundError('Project', project);
+        logger.error({ err: error, project }, 'could not fetch the project');
         throw new ServiceUnavailableError('problem service');
     }
 }
@@ -79,5 +91,6 @@ module.exports = {
     fetchContestProblem,
     pickProblems,
     publishReserved,
-    fetchProblemDetails
+    fetchProblemDetails,
+    fetchProjectRunInfo
 }

@@ -1,13 +1,14 @@
-const { AI_QUEUE, COIN_QUEUE, EVALUATION_QUEUE, NOTIFICATION_QUEUE, RUN_QUEUE, SUBMISSION_QUEUE, VALIDATION_QUEUE } = require('codedex-shared/contracts');
+const { AI_QUEUE, COIN_QUEUE, EVALUATION_QUEUE, NOTIFICATION_QUEUE, PROJECT_RUN_QUEUE, RUN_QUEUE, SUBMISSION_QUEUE, VALIDATION_QUEUE } = require('codedex-shared/contracts');
 const { createAuditor, createSettingsReader } = require('codedex-shared/server');
 const fastifyPlugin = require('fastify-plugin');
 
 const { fetchFilledDays } = require('../apis/authApi');
-const { checkAnswers, fetchContestProblem, fetchProblemDetails, pickProblems, pickQuestions, publishReserved, showQuestions } = require('../apis/problemAdminApi');
+const { checkAnswers, fetchContestProblem, fetchProblemDetails, fetchProjectRunInfo, pickProblems, pickQuestions, publishReserved, showQuestions } = require('../apis/problemAdminApi');
 const { sendToUser } = require('../apis/socketApi');
 const logger = require('../config/logger');
 const redis = require('../config/redisConfig');
 const { AUTH_SERVICE_URL, INTERNAL_API_KEY } = require('../config/serverConfig');
+const { addProjectRunJob, getProjectRunJob } = require('../producers/projectRunQueueProducer');
 const { addRunJob, getRunJob } = require('../producers/runQueueProducer');
 const { addRejudgeJobs, addSubmissionJob, retryLostJob } = require('../producers/submissionQueueProducer');
 const aiQueue = require('../queues/aiQueue');
@@ -15,6 +16,7 @@ const { coinQueue, queueDailyCheck, sendCoins } = require('../queues/coinQueue')
 const { CONTEST_QUEUE, contestQueue, queueCompare, queueRatings } = require('../queues/contestQueue');
 const evaluationQueue = require('../queues/evaluationQueue');
 const { notificationQueue, notify, sendNotifications } = require('../queues/notificationQueue');
+const projectRunQueue = require('../queues/projectRunQueue');
 const { queueRejudge, queueRetryAll, REJUDGE_QUEUE, rejudgeQueue } = require('../queues/rejudgeQueue');
 const runQueue = require('../queues/runQueue');
 const submissionQueue = require('../queues/submissionQueue');
@@ -28,6 +30,7 @@ const { ContestService } = require('./contestService');
 const HelpService = require('./helpService');
 const HistoryService = require('./historyService');
 const InterviewService = require('./interviewService');
+const ProjectRunService = require('./projectRunService');
 const QueueService = require('./queueService');
 const RatingService = require('./ratingService');
 const RejudgeService = require('./rejudgeService');
@@ -92,11 +95,14 @@ async function servicePlugin(fastify, options) {
     }));
     fastify.decorate('runService', new RunService({ fetchProblemDetails, addRunJob, getRunJob, readSettings, checkEntry }));
 
+    fastify.decorate('projectRunService', new ProjectRunService({ fetchProjectRunInfo, addProjectRunJob, getProjectRunJob, readSettings }));
+
     const rejudgeService = new RejudgeService({ adminRepository, fetchProblemDetails, addSubmissionJobs: addRejudgeJobs, queueRejudge, audit, updateStandings, queueDailyCheck });
     const queueService = new QueueService({
         queues: {
             [SUBMISSION_QUEUE]: submissionQueue,
             [RUN_QUEUE]: runQueue,
+            [PROJECT_RUN_QUEUE]: projectRunQueue,
             [EVALUATION_QUEUE]: evaluationQueue,
             [VALIDATION_QUEUE]: validationQueue,
             [REJUDGE_QUEUE]: rejudgeQueue,
