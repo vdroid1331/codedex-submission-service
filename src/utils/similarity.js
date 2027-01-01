@@ -3,9 +3,9 @@
 
 const KEYWORDS = new Set(`
 and as assert async auto await bool boolean break case catch chan char class const continue def defer del do double elif else enum except
-extends false final finally float for from func function go if import in instanceof int is lambda let long namespace new None nonlocal not null nullptr or pass
+extends false final finally float for from fun func function go if import in instanceof int is lambda let long namespace new None nonlocal not null nullptr or pass
 private protected public raise range return select short sizeof static struct switch template this throw true True False try typedef
-typename typeof undefined unsigned using vector map set void while with yield`.trim().split(/\s+/));
+typename typeof undefined unsigned using vector map set void while with yield val var when object data sealed override init companion`.trim().split(/\s+/));
 
 // In SQL, those are in any case
 const SQL_KEYWORDS = new Set('select from where group by having order join left right full inner outer on using with as union all distinct over partition rows range case when then else end in exists not and or is null limit offset values insert update delete'.split(' '));
