@@ -25,11 +25,13 @@ test('questions without code', { skip: !hasDatabases && 'set TEST_DB_URL and TES
     const DAY_MS = 24 * 60 * 60 * 1000;
 
     let settings, isDown, picked, askedDays, checked, finished;
+    let checkPage;
     // Stands in for the problem service: 1 is right, and 3 was an answer to an older question
     const checkAnswers = async ({ answers, day }) => {
         askedDays.push(day);
         checked = answers;
         if(answers[0].answer.type === 'design') return [{ problemId: W, kind: 'written', isOutdated: false, checklist: ['one'], estimates: [true, null] }];
+        if(answers[0].answer.type === 'page') return [checkPage];
         if(isDown) throw Object.assign(new Error('down'), { statusCode: 503 });
         return answers.map(({ problemId, answer }) => problemId === W ? { problemId, kind: 'written', isOutdated: false, checklist: ['one', 'two'] }
             : answer.value === 3 ? { problemId, kind: 'choice', isOutdated: true } : { problemId, kind: 'choice', isOutdated: false, isRight: answer.value === 1 });
@@ -65,6 +67,14 @@ test('questions without code', { skip: !hasDatabases && 'set TEST_DB_URL and TES
     t.after(async () => {
         await mongoose.connection.dropDatabase();
         await mongoose.disconnect();
+    });
+
+    await t.test('a page is kept with its files, and counts as solved', async () => {
+        const files = { js: 'solve()' };
+        checkPage = { problemId: A, kind: 'page', isOutdated: false, isRight: true };
+        const { isSolve, answer: kept } = await answer(A, { type: 'page', files, passed: [true], version: 'v' });
+        assert.deepStrictEqual([isSolve, kept.files], [true, files]);
+        assert.deepStrictEqual((await history.getProgress('ann')).solved, [A]);
     });
 
     await t.test('a wrong answer says no more than that, and the next one can be right', async () => {

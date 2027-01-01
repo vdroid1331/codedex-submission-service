@@ -90,7 +90,7 @@ Questions with options, a number or a text need no judge. Below `/api/v1`, and o
 | Route | What it does |
 |---|---|
 | `GET /attempts` | The answers, in pages, newest first. `problemId` narrows them |
-| `POST /attempts` | Takes `problemId`, `answer`, the `day` of the question, if it has one, and the `interviewId` for a design in an interview, and says whether it is right. A right one comes with the explanation, a written one with the model answer |
+| `POST /attempts` | Takes `problemId`, `answer`, the `day` of the question, if it has one, and the `interviewId` for a design in an interview, and says whether it is right. A right one comes with the explanation, a written one with the model answer. For a page, the answer says which tests passed in the browser, and brings no coins |
 | `GET /attempts/:id` | One answer |
 | `POST /attempts/:id/reveal` | Shows what is right after a wrong answer |
 | `PUT /attempts/:id/checklist` | What the user ticked for a written answer |
