@@ -6,6 +6,7 @@ async function v1Plugin(fastify, options) {
     fastify.register(require('./activityRoutes'), {prefix: '/activity'});
     fastify.register(require('./adminRoutes'), {prefix: '/admin'});
     fastify.register(require('./runRoutes'), {prefix: '/runs'});
+    fastify.register(require('./projectRunRoutes'), {prefix: '/project-runs'});
     fastify.register(require('./interviewRoutes'), {prefix: '/interviews'});
     fastify.register(attemptRoutes, {prefix: '/attempts'});
     fastify.register(assessmentRoutes, {prefix: '/assessments'});
