@@ -1,10 +1,10 @@
 const mongoose = require('mongoose');
 
-/** One answer to a question without code. The problem service has checked it. */
+/** One answer to a question that the judge doesn't run. The problem service has checked it. */
 const attemptSchema = new mongoose.Schema({
     userId: { type: String, required: true },
     problemId: { type: String, required: true },
-    kind: { type: String, enum: ['choice', 'written'], required: true },
+    kind: { type: String, enum: ['choice', 'written', 'page'], required: true },
     // Of the question, because some have other numbers every day
     day: String,
     // An Answer of codedex-shared
