@@ -8,4 +8,14 @@ async function getInterview(req, res) {
     return res.send({ error: {}, data, success: true, message: 'Checked successfully' });
 }
 
-module.exports = { checkHelp, getInterview };
+async function getAnswer(req, res) {
+    const data = await this.helpService.getAnswer(req.params.userId, req.params.id);
+    return res.send({ error: {}, data, success: true, message: 'Checked successfully' });
+}
+
+async function getStory(req, res) {
+    const data = await this.helpService.getStory(req.params.userId, req.params.id);
+    return res.send({ error: {}, data, success: true, message: 'Checked successfully' });
+}
+
+module.exports = { checkHelp, getAnswer, getInterview, getStory };
