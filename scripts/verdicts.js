@@ -150,6 +150,7 @@ const cases = [
 
     ['correct', 'PANDAS', 'AC', pandas(neverOrderedPandas)],
     ['uses NumPy without an import', 'PANDAS', 'AC', pandas(`assert np.sum([1, 2]) == 3\n${neverOrderedPandas}`)],
+    ['asks DuckDB', 'PANDAS', 'AC', pandas("import duckdb\nreturn duckdb.sql('SELECT name FROM customers WHERE id NOT IN (SELECT customer_id FROM orders WHERE customer_id IS NOT NULL) ORDER BY name').df()")],
     ['prints for debugging', 'PANDAS', 'AC', pandas(`print(customers)\n${neverOrderedPandas}`)],
     ['wrong rows', 'PANDAS', 'WA', pandas("return customers[['name']]"), 0],
     ['unknown column', 'PANDAS', 'RE', pandas("return customers[['nme']]"), 0, /^Crashed on sample test 1\n\nTraceback[^]*"solution\.py", line 3, in solve\n[^]*KeyError/],
