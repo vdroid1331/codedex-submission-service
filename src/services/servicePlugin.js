@@ -33,10 +33,11 @@ const RatingService = require('./ratingService');
 const RejudgeService = require('./rejudgeService');
 const RunService = require('./runService');
 const StandingsService = require('./standingsService');
+const StoryService = require('./storyService');
 const SubmissionService = require('./submissionService');
 
 async function servicePlugin(fastify, options) {
-    const { submissionRepository, adminRepository, contestRepository, interviewRepository, attemptRepository, assessmentRepository } = fastify;
+    const { submissionRepository, adminRepository, contestRepository, interviewRepository, attemptRepository, assessmentRepository, storyRepository } = fastify;
     const readSettings = createSettingsReader(redis);
     const audit = createAuditor({ url: AUTH_SERVICE_URL, key: INTERNAL_API_KEY, logger });
 
@@ -84,8 +85,11 @@ async function servicePlugin(fastify, options) {
         updateStandings,
         queueDailyCheck
     }));
+    fastify.decorate('storyService', new StoryService({ storyRepository }));
     fastify.decorate('historyService', historyService);
-    fastify.decorate('helpService', new HelpService({ submissionRepository, contestRepository, interviewRepository, interviewService }));
+    fastify.decorate('helpService', new HelpService({
+        submissionRepository, contestRepository, interviewRepository, interviewService, attemptRepository, storyRepository, showQuestions
+    }));
     fastify.decorate('runService', new RunService({ fetchProblemDetails, addRunJob, getRunJob, readSettings, checkEntry }));
 
     const rejudgeService = new RejudgeService({ adminRepository, fetchProblemDetails, addSubmissionJobs: addRejudgeJobs, queueRejudge, audit, updateStandings, queueDailyCheck });

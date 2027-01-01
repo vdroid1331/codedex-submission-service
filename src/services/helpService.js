@@ -1,15 +1,12 @@
-const { isJudged } = require('codedex-shared/contracts');
+const { isJudged, storyToText } = require('codedex-shared/contracts');
 const { ConflictError, NotFoundError } = require('codedex-shared/server');
 
 const { phaseOf, virtualEnd } = require('../utils/contestTime');
 
 /** Decides whether a user may get help from the AI service right now. In contests and interviews, they may not. */
 class HelpService {
-    constructor({ submissionRepository, contestRepository, interviewRepository, interviewService }) {
-        this.submissionRepository = submissionRepository;
-        this.contestRepository = contestRepository;
-        this.interviewRepository = interviewRepository;
-        this.interviewService = interviewService;
+    constructor({ submissionRepository, contestRepository, interviewRepository, interviewService, attemptRepository, storyRepository, showQuestions }) {
+        Object.assign(this, { submissionRepository, contestRepository, interviewRepository, interviewService, attemptRepository, storyRepository, showQuestions });
     }
 
     /** Returns the submission, if there is one. Only its owner gets help with it. */
@@ -20,12 +17,34 @@ class HelpService {
 
         const now = new Date();
         await this.#checkContests(userId, submission?.problemId ?? problemId, now);
-        if(await this.interviewRepository.getRunning(userId, now)) {
-            throw new ConflictError('There is no AI feedback while your interview is running');
-        }
+        await this.#checkNoInterview(userId, now);
         if(!submission) return {};
         const { id, language, code, status, passed, total, message } = submission;
         return { submission: { id, problemId: submission.problemId, language, code, status, passed, total, message } };
+    }
+
+    /** A written answer, with what its user could compare it to. */
+    async getAnswer(userId, id) {
+        const attempt = await this.attemptRepository.get(userId, id);
+        if(!attempt) throw new NotFoundError('Answer', id);
+        if(attempt.answer.type !== 'written') throw new ConflictError('There is only AI feedback on written answers');
+        await this.#checkNoInterview(userId, new Date());
+        const { problemId, answer, checklist = [], day } = attempt;
+        const [{ review }] = await this.showQuestions({ userId, ids: [problemId], hasReview: true, day });
+        return { problemId, text: answer.text, model: review.explanation, checklist: checklist.map(({ text }) => text) };
+    }
+
+    async getStory(userId, id) {
+        const story = await this.storyRepository.get(userId, id);
+        if(!story) throw new NotFoundError('Story', id);
+        await this.#checkNoInterview(userId, new Date());
+        const text = storyToText(story);
+        if(!text) throw new ConflictError('Write something first');
+        return { title: story.title, text };
+    }
+
+    async #checkNoInterview(userId, now) {
+        if(await this.interviewRepository.getRunning(userId, now)) throw new ConflictError('There is no AI feedback while your interview is running');
     }
 
     /** The interviewer only asks questions, so it is there during an interview. But not for problems of a contest. */

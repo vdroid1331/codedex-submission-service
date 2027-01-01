@@ -16,6 +16,7 @@ All routes but `/health`, `/activity`, `/ratings`, and looking at contests and s
 | `GET /api/v1/runs/:id` | The output of a run, for 10 minutes |
 | `GET /internal/users/:id/progress` | For the problem service: which problems the user solved or tried |
 | `GET /internal/users/:id/help` | For the AI service, with `submissionId` or `problemId`: the user's submission. Refuses it for problems of a contest that isn't over, also a virtual one of the user, and for everything during an interview |
+| `GET /internal/users/:id/attempts/:attemptId`, `GET /internal/users/:id/stories/:storyId` | For the AI service: a written answer with its model answer, or a story. Only those of this user, and not during an interview |
 | `GET /internal/users/:id/interviews/:interviewId` | For the AI interviewer: the time, the tries and the best code for each problem. Refuses it for problems of a contest that isn't over |
 | `GET /internal/contests/:id/matches/:matchId` | For the AI service: two solutions that look alike, without names |
 | `GET /health` | Whether MongoDB and Redis can be reached |
@@ -93,6 +94,9 @@ Questions with options, a number or a text need no judge. Below `/api/v1`, and o
 | `GET /attempts/:id` | One answer |
 | `POST /attempts/:id/reveal` | Shows what is right after a wrong answer |
 | `PUT /attempts/:id/checklist` | What the user ticked for a written answer |
+| `GET /stories` | The user's stories for interviews, in pages, the last one changed first. `problemId` narrows them to one question |
+| `POST /stories` | Takes `title`, the parts `situation`, `task`, `action`, `result` and `learned`, and the `problemIds` that it answers. A user can have 200 |
+| `GET /stories/:id`, `PUT /stories/:id`, `DELETE /stories/:id` | One story. Only its owner can read it, no admin |
 | `GET /assessments` | The timed tests, in pages, newest first |
 | `POST /assessments` | Starts one, with random questions or those of a list |
 | `GET /assessments/running` | The one that is running, if any |
