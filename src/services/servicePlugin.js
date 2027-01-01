@@ -44,19 +44,25 @@ async function servicePlugin(fastify, options) {
     const contestService = new ContestService({ contestRepository, standingsService, fetchContestProblem });
     const historyService = new HistoryService({ submissionRepository, attemptRepository, getOpenContests: () => contestRepository.getOpenIds(), fetchFilledDays });
     const getSolved = async userId => (await historyService.getProgress(userId)).solved;
-    const attemptService = new AttemptService({ attemptRepository, assessmentRepository, checkAnswers, showQuestions, readSettings });
+    const interviewService = new InterviewService({
+        interviewRepository,
+        pickProblems,
+        // Designs are never solved, only done
+        getSolved: async userId => {
+            const { solved, done } = await historyService.getProgress(userId);
+            return [...solved, ...done];
+        },
+        getSecretProblems: () => contestRepository.getOpenProblemIds(),
+        checkNotInContest: (user, problemId) => contestService.checkEntry(user, { problemId }),
+        showQuestions,
+        getAttempt: (userId, id) => attemptRepository.get(userId, id)
+    });
+    const attemptService = new AttemptService({ attemptRepository, assessmentRepository, checkAnswers, showQuestions, readSettings, interviews: interviewService });
     fastify.decorate('attemptService', attemptService);
     fastify.decorate('assessmentService', new AssessmentService({
         assessmentRepository, pickQuestions, checkAnswers, showQuestions, getSolved, readSettings,
         addAttempts: (assessment, checked) => attemptService.addAssessment(assessment, checked)
     }));
-    const interviewService = new InterviewService({
-        interviewRepository,
-        pickProblems,
-        getSolved,
-        getSecretProblems: () => contestRepository.getOpenProblemIds(),
-        checkNotInContest: (user, problemId) => contestService.checkEntry(user, { problemId })
-    });
     const checkEntry = (user, code, options) => (code.interviewId ? interviewService : contestService).checkEntry(user, code, options);
     const updateStandings = participantId => standingsService.update(participantId);
     fastify.decorate('interviewService', interviewService);

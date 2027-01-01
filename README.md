@@ -71,7 +71,7 @@ Below `/api/v1`, and only for the user's own:
 | Route | What it does |
 |---|---|
 | `GET /interviews` | In pages, newest first |
-| `POST /interviews` | Starts one. Takes `kind` (`coding` or `sql`), `minutes`, `count`, and optionally `difficulty` and, with `premium:use`, `company` |
+| `POST /interviews` | Starts one. Takes `kind` (`coding`, `sql` or `design`), `minutes`, `count`, and optionally `difficulty` and, with `premium:use`, `company` |
 | `GET /interviews/allowance` | How many more can be started, and which one is running |
 | `GET /interviews/:id` | One, with what was solved. Once it is over, also with a score |
 | `POST /interviews/:id/end` | Ends it early |
@@ -80,6 +80,7 @@ Below `/api/v1`, and only for the user's own:
 - **One at a time:** a unique index allows only one open interview per user, even if two requests come at once.
 - **Free** users can start 3 in 30 days. With premium, there is no limit.
 - **Score:** a solved problem gives 70 of 100 points, up to 20 more for speed, and 10 without a wrong try. For others, passed tests give up to 30. It is computed from the submissions and not stored.
+- **System design** has one question and no score. The answer that is sent with the `interviewId` ends the interview, and the first one counts.
 
 ## Answers and timed tests
 
@@ -88,7 +89,7 @@ Questions with options, a number or a text need no judge. Below `/api/v1`, and o
 | Route | What it does |
 |---|---|
 | `GET /attempts` | The answers, in pages, newest first. `problemId` narrows them |
-| `POST /attempts` | Takes `problemId`, `answer` and the `day` of the question, if it has one, and says whether it is right. A right one comes with the explanation, a written one with the model answer |
+| `POST /attempts` | Takes `problemId`, `answer`, the `day` of the question, if it has one, and the `interviewId` for a design in an interview, and says whether it is right. A right one comes with the explanation, a written one with the model answer |
 | `GET /attempts/:id` | One answer |
 | `POST /attempts/:id/reveal` | Shows what is right after a wrong answer |
 | `PUT /attempts/:id/checklist` | What the user ticked for a written answer |
@@ -102,6 +103,7 @@ Questions with options, a number or a text need no judge. Below `/api/v1`, and o
 - **What is right** is only in the problem service. This service asks it for each answer, and while a test runs, it says nothing about right or wrong.
 - **Looking first doesn't count:** after the right answer was shown, a right one counts from the next day on.
 - **Written answers** are done, not solved, because nobody checks them. No answer brings coins. All of them count for the calendar, and right ones for streaks.
+- **Designs** have a text for each step, the estimates and the drawing, which is the JSON of its shapes. The problem service checks the estimates, and never gets the drawing.
 - **Questions that change every day** are checked with the numbers of their day. That can be today or yesterday, for those who began before midnight. An old answer is shown with what was asked then. A timed test uses the day it began.
 - **Time** is the server's. A test that is over takes no answers, also if nobody ended it. Only one can run for each user: a unique index makes sure of that.
 - **Marks** can be negative for wrong answers. A question without an answer never costs any.

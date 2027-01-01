@@ -24,10 +24,12 @@ test('questions without code', { skip: !hasDatabases && 'set TEST_DB_URL and TES
     const TEXT = { type: 'written', text: 'Because' };
     const DAY_MS = 24 * 60 * 60 * 1000;
 
-    let settings, isDown, picked, askedDays;
+    let settings, isDown, picked, askedDays, checked, finished;
     // Stands in for the problem service: 1 is right, and 3 was an answer to an older question
     const checkAnswers = async ({ answers, day }) => {
         askedDays.push(day);
+        checked = answers;
+        if(answers[0].answer.type === 'design') return [{ problemId: W, kind: 'written', isOutdated: false, checklist: ['one'], estimates: [true, null] }];
         if(isDown) throw Object.assign(new Error('down'), { statusCode: 503 });
         return answers.map(({ problemId, answer }) => problemId === W ? { problemId, kind: 'written', isOutdated: false, checklist: ['one', 'two'] }
             : answer.value === 3 ? { problemId, kind: 'choice', isOutdated: true } : { problemId, kind: 'choice', isOutdated: false, isRight: answer.value === 1 });
@@ -41,7 +43,10 @@ test('questions without code', { skip: !hasDatabases && 'set TEST_DB_URL and TES
     const assessmentRepository = new AssessmentRepository();
     const readSettings = async () => settings;
     const history = new HistoryService({ submissionRepository: new SubmissionRepository(), attemptRepository, getOpenContests: async () => [], fetchFilledDays: async () => [] });
-    const attempts = new AttemptService({ attemptRepository, assessmentRepository, checkAnswers, showQuestions, readSettings });
+    const attempts = new AttemptService({ attemptRepository, assessmentRepository, checkAnswers, showQuestions, readSettings, interviews: {
+        checkEntry: async (user, { interviewId }) => { if(interviewId !== A) throw Object.assign(new Error('over'), { statusCode: 409 }); },
+        finish: async (...args) => { finished = args; }
+    } });
     const tests = new AssessmentService({
         assessmentRepository, checkAnswers, showQuestions, readSettings,
         pickQuestions: async wanted => (picked = wanted, { ids: [A, B, C].slice(0, wanted.count) }),
@@ -117,6 +122,17 @@ test('questions without code', { skip: !hasDatabases && 'set TEST_DB_URL and TES
         const after = await activity();
         assert.deepStrictEqual([after.stats.currentStreak, after.solved, after.days.map(({ count }) => count)], [1, [], [2]]);
         await assert.rejects(attempts.saveChecklist(ANN, (await answer(A, WRONG)).id, { ticked: [] }), { statusCode: 400 });
+    });
+
+    await t.test('a design keeps its drawing, which nobody checks, and can end an interview', async () => {
+        const design = { type: 'design', texts: { api: 'GET /' }, estimates: [5, null], drawing: '[]' };
+        const sent = await attempts.add(ANN, { problemId: W, answer: design, interviewId: A });
+        assert.deepStrictEqual([sent.answer, sent.estimates, sent.isRevealed, sent.points], [design, [true, null], true, 1]);
+        assert.ok(!('drawing' in checked[0].answer));
+        assert.deepStrictEqual(finished, [A, sent.id]);
+        assert.deepStrictEqual((await attempts.get(ANN, sent.id)).answer, design);
+        await assert.rejects(attempts.add(ANN, { problemId: W, answer: design, interviewId: B }), { statusCode: 409 });
+        assert.strictEqual(await Attempt.countDocuments(), 1);
     });
 
     await t.test('answers belong to one user, and come in pages', async () => {
