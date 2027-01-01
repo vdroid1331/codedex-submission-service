@@ -129,8 +129,8 @@ const cases = [
     ['passes only test 1', 'GO', 'WA', go('return 6'), 1],
     ['infinite loop', 'GO', 'TLE', go('for {}')],
     ['uses too much memory', 'GO', 'MLE', go('l := [][]byte{}; for { l = append(l, bytes.Repeat([]byte("x"), 1 << 20)) }')],
-    // 120 MB are in use, and 4 GB of garbage are made
-    ['makes much garbage', 'GO', 'AC', go(`kept := make([][]byte, 120); for i := 0; i < 4000; i++ { kept[i % 120] = bytes.Repeat([]byte("x"), 1 << 20) }; ${kadaneGo}`)],
+    // Runs out of memory if the garbage collector isn't told how much there is. Little work, as slow computers would need too long
+    ['makes much garbage', 'GO', 'AC', go(`kept, garbage := bytes.Repeat([]byte("x"), 150 << 20), [][]byte{nil}; for i := 0; i < 400; i++ { garbage[0] = bytes.Repeat([]byte("x"), 1 << 20) }; if len(garbage[0]) > len(kept) || kept[0] != 'x' { return 0 }; ${kadaneGo}`)],
     ['crashes', 'GO', 'RE', go('return nums[len(nums)]')],
     ['never stops calling itself', 'GO', 'RE', go('return maxSubArray(nums) + 1')],
     ['syntax error', 'GO', 'CE', go('return (0')],
@@ -236,10 +236,6 @@ async function main() {
         if(!ok) console.log(`     expected ${expected}. ${result.message}`);
         return ok;
     };
-    // The first program of a language waits for its image. Building one keeps all processors busy, and others would take too long meanwhile
-    const firsts = new Map(cases.toReversed().map(([, language, , code]) => [language, code]));
-    await Promise.all([...firsts].map(([language, code]) => judge(problemFor(language)._id, language, code)));
-
     const waiting = [...cases];
     const results = [];
     await Promise.all(Array.from({ length: AT_ONCE }, async () => {
