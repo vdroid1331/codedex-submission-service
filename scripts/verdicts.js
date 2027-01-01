@@ -1,6 +1,6 @@
 // Submits programs with a known verdict through the public API and checks what
 // gets saved, and what users read about it. All services have to be running, and the sample problem seeded.
-const { isScriptLanguage, isTableLanguage, isTensorLanguage } = require('codedex-shared/contracts');
+const { CLASS_LANGUAGES, isScriptLanguage, isTableLanguage, isTensorLanguage } = require('codedex-shared/contracts');
 
 const { findProblem, judge } = require('./client');
 
@@ -9,6 +9,7 @@ const PROBLEM_TITLE = 'Maximum Subarray';
 const TABLE_PROBLEM_TITLE = 'Customers Who Never Ordered';
 const SCRIPT_PROBLEM_TITLE = 'Pages That Fail';
 const TENSOR_PROBLEM_TITLE = 'Softmax Without Overflow';
+const CLASS_PROBLEM_TITLE = 'Back, and Back Again';
 
 const cpp = (body) => `class Solution {\npublic:\n    int maxSubArray(vector<int>& nums) {\n${body}\n    }\n};`;
 const java = (body) => `class Solution {\n    public int maxSubArray(int[] nums) {\n${body}\n    }\n}`;
@@ -34,6 +35,23 @@ const neverOrderedPandas = "return customers[~customers['id'].isin(orders['custo
 const pagesThatFail = "awk '$2 >= 500 { failed[$1]++ } END { for (page in failed) print failed[page], page }' access.log | sort -k1,1nr -k2";
 
 const torch = body => `def softmax(x):\n${body.split('\n').map(line => `    ${line}`).join('\n')}`;
+
+/** The stack of an app's screens. `go` is the body of the method that every test calls. */
+const kotlin = (go, before = '') => `${before}class Navigator(home: String) {
+    private val screens = mutableListOf(home)
+    fun go(screen: String): Int {
+${go}
+    }
+    fun back(): Boolean = screens.size > 1 && screens.removeAt(screens.lastIndex).isNotEmpty()
+    fun backTo(screen: String): Int {
+        val closed = screens.reversed().indexOf(screen)
+        repeat(closed) { back() }
+        return closed
+    }
+    fun restart(screen: String) { screens.clear(); screens.add(screen) }
+    fun current(): String = screens.last()
+}`;
+const goKotlin = 'if (screen != current()) screens.add(screen)\nreturn screens.size';
 
 /** Programs that are the same in JavaScript and TypeScript. */
 const inBoth = (name, verdict, body, ...passed) => [
@@ -180,6 +198,16 @@ const cases = [
     ['uses too much memory', 'PYTORCH', 'MLE', torch('kept = []\nwhile True: kept.append(torch.ones(1 << 20))')],
     ['asks for too much memory at once', 'PYTORCH', 'MLE', torch('return torch.ones(1 << 50)')],
 
+    ['correct', 'KOTLIN', 'AC', kotlin(goKotlin)],
+    ['has its own import', 'KOTLIN', 'AC', kotlin(goKotlin, 'import java.util.concurrent.atomic.AtomicInteger\nval opened = AtomicInteger()\n')],
+    ['logs to stderr', 'KOTLIN', 'AC', kotlin(`System.err.println("debug")\n${goKotlin}`)],
+    ['opens a screen twice', 'KOTLIN', 'WA', kotlin('screens.add(screen)\nreturn screens.size'), 0],
+    ['infinite loop', 'KOTLIN', 'TLE', kotlin('while (true) {}')],
+    ['uses too much memory', 'KOTLIN', 'MLE', kotlin('val kept = mutableListOf<IntArray>()\nwhile (true) kept.add(IntArray(1 shl 18))')],
+    ['crashes', 'KOTLIN', 'RE', kotlin('return screens[99].length'), 0, /^Crashed on sample test 1\n\nException[^]*IndexOutOfBounds[^]*solution\.kt:4\)/],
+    ['type error', 'KOTLIN', 'CE', kotlin('return "one"'), 0, /^solution\.kt:4:\d+: error: [^]*(?<!driver code[^]*)$/],
+    ['syntax error', 'KOTLIN', 'CE', kotlin('return (0')],
+
     ['single quotes in code', 'PYTHON', 'AC', python(`s = 'it"s $(whoami) \`id\`'\n${kadanePython}`)],
     ['prints forever', 'PYTHON', 'RE', python('while True: print("x" * 1000)')],
     ['fork bomb', 'PYTHON', 'TLE', python('import os\nwhile True:\n    try: os.fork()\n    except OSError: pass')],
@@ -197,8 +225,8 @@ const cases = [
 ];
 
 async function main() {
-    const [problem, tableProblem, scriptProblem, tensorProblem] = await Promise.all([PROBLEM_TITLE, TABLE_PROBLEM_TITLE, SCRIPT_PROBLEM_TITLE, TENSOR_PROBLEM_TITLE].map(findProblem));
-    const problemFor = language => isTableLanguage(language) ? tableProblem : isScriptLanguage(language) ? scriptProblem : isTensorLanguage(language) ? tensorProblem : problem;
+    const [problem, tableProblem, scriptProblem, tensorProblem, classProblem] = await Promise.all([PROBLEM_TITLE, TABLE_PROBLEM_TITLE, SCRIPT_PROBLEM_TITLE, TENSOR_PROBLEM_TITLE, CLASS_PROBLEM_TITLE].map(findProblem));
+    const problemFor = language => isTableLanguage(language) ? tableProblem : isScriptLanguage(language) ? scriptProblem : isTensorLanguage(language) ? tensorProblem : CLASS_LANGUAGES.includes(language) ? classProblem : problem;
 
     const check = async ([name, language, expected, code, passed, message]) => {
         const result = await judge(problemFor(language)._id, language, code);
