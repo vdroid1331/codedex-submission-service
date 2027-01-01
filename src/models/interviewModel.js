@@ -10,10 +10,14 @@ const interviewSchema = new mongoose.Schema({
     company: String,
     problems: [{
         _id: false,
-        problemId: { type: String, required: true }, title: { type: String, required: true }, slug: String, difficulty: { type: String, enum: DIFFICULTIES, required: true }
+        problemId: { type: String, required: true }, title: { type: String, required: true }, slug: String, difficulty: { type: String, enum: DIFFICULTIES, required: true },
+        // Without code: the answer that counts, and when it was sent
+        attemptId: String, answeredAt: Date
     }],
-    // About system design: the answer that was sent
+    // Of designs from before 2027, which had it here
     attemptId: String,
+    // The loop it is a round of
+    loopRunId: String,
     startedAt: { type: Date, required: true },
     // When the user ended it, or when the time is over
     endsAt: { type: Date, required: true },

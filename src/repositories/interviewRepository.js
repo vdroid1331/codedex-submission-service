@@ -31,14 +31,25 @@ class InterviewRepository {
         await Interview.updateOne({ _id: id, isOpen: true, endsAt: { $gt: now } }, { isOpen: false, endsAt: now });
     }
 
-    /** The first answer counts. */
-    async finish(id, attemptId, now) {
-        await Interview.updateOne({ _id: id, attemptId: { $exists: false } }, { attemptId });
-        await this.end(id, now);
+    getMany(userId, ids) {
+        return Interview.find({ _id: { $in: ids }, userId }).lean();
     }
 
+    /** The first answer to each problem counts, and the last problem ends it. */
+    async finish(id, problemId, attemptId, now) {
+        const isOpen = { attemptId: { $exists: false } };
+        await Interview.updateOne({ _id: id, problems: { $elemMatch: { problemId, ...isOpen } } }, { $set: { 'problems.$.attemptId': attemptId, 'problems.$.answeredAt': now } });
+        if(!await Interview.exists({ _id: id, problems: { $elemMatch: isOpen } })) await this.end(id, now);
+    }
+
+    /** Only if the round it was made for could not start. */
+    async delete(id) {
+        await Interview.deleteOne({ _id: id });
+    }
+
+    /** Without rounds of loops, which have their own limit. */
     countSince(userId, since) {
-        return Interview.countDocuments({ userId, startedAt: { $gt: since } });
+        return Interview.countDocuments({ userId, loopRunId: { $exists: false }, startedAt: { $gt: since } });
     }
 
     async list(userId, { skip, limit }) {

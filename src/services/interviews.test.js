@@ -95,13 +95,32 @@ test('interviews', { skip: !hasDatabases && 'set TEST_DB_URL and TEST_REDIS_PORT
         const before = await service.getSource('ann', id);
         assert.deepStrictEqual([before.kind, before.isRunning, before.problems], ['design', true, [{ problemId: A, tries: 0, model: 'model' }]]);
 
-        await service.finish(id, 'sent');
-        await service.finish(id, 'late');
+        await service.finish(id, A, { attemptId: 'sent' });
+        await service.finish(id, A, { attemptId: 'late' });
         const over = await service.get(ANN, id);
         assert.deepStrictEqual([over.isRunning, over.solvedCount, over.problems[0].attemptId, 'score' in over], [false, 1, 'sent', false]);
         const after = await service.getSource('ann', id);
         assert.deepStrictEqual([after.isRunning, after.problems[0].design], [false, 'Estimates:\nWrites? 40 per second\n\nAPI:\nPOST /links']);
         await assert.rejects(service.checkEntry(ANN, { problemId: A, interviewId: id }), { statusCode: 409 });
+    });
+
+    await t.test('a talk ends with its last answer, and a page with a right one', async () => {
+        const talk = await service.start(ANN, { ...WANTED, kind: 'talk' });
+        await service.finish(talk.id, B, { attemptId: 'one' });
+        const half = await service.get(ANN, talk.id);
+        assert.deepStrictEqual([half.isRunning, half.solvedCount, half.problems.map(({ attemptId }) => attemptId)], [true, 1, [undefined, 'one']]);
+        await service.finish(talk.id, A, { attemptId: 'two' });
+        const over = await service.get(ANN, talk.id);
+        assert.deepStrictEqual([over.isRunning, over.solvedCount, 'score' in over], [false, 2, false]);
+
+        const page = await service.start(ANN, { ...WANTED, kind: 'page', count: 1 });
+        await goTo(page.id, 9);
+        await service.finish(page.id, A, { attemptId: 'wrong', isRight: false });
+        assert.strictEqual((await service.get(ANN, page.id)).isRunning, true);
+        await service.finish(page.id, A, { attemptId: 'right', isRight: true });
+        const { isRunning, score, problems: [{ attemptId }] } = await service.get(ANN, page.id);
+        assert.deepStrictEqual([isRunning, score, attemptId], [false, 96, 'right']);
+        await assert.rejects(service.getSource('ann', page.id), { statusCode: 409 });
     });
 
     await t.test('the report follows from the submissions', async () => {

@@ -25,13 +25,42 @@ class AssessmentService {
         if(ids.length < count) {
             throw new BadRequestError(ids.length === 0 ? 'No question matches. Choose something else.' : `Only ${ids.length} of the questions match. Choose fewer, or something else.`);
         }
-        const startedAt = new Date();
+        return this.#describe(await this.#create(user, { minutes, marking, tag, difficulty, listTitle, ids }, new Date()));
+    }
+
+    /** Questions for a round of a loop, one topic after the other. There can be fewer than it wants. */
+    async pickForLoop(user, parts) {
+        checkOpen(await this.readSettings(), 'submissions', user);
+        await this.#markAll(user.id);
+        if(await this.assessmentRepository.getRunning(user.id, new Date())) throw new ConflictError('End the test that is still running first');
+        const solved = await this.getSolved(user.id);
+        const picked = [];
+        // Some questions have two of the topics, so each has to know what was taken before
+        for(const { tag, count } of parts) picked.push(...(await this.pickQuestions({ userId: user.id, count, tag, solved, exclude: picked })).ids);
+        if(picked.length === 0) throw new BadRequestError('There is no question for this round yet. You can skip it.');
+        return picked;
+    }
+
+    /** Wrong answers cost nothing in a loop. Returns the id. */
+    async startForLoop(user, { loopRunId, title, minutes, ids, startedAt }) {
+        return String((await this.#create(user, { loopRunId, minutes, marking: { right: 1, wrong: 0 }, listTitle: title, ids }, startedAt))._id);
+    }
+
+    async #create(user, { ids, ...fields }, startedAt) {
         const assessment = await this.assessmentRepository.create({
-            userId: user.id, minutes, marking, tag, difficulty, listTitle, questions: ids.map(problemId => ({ problemId })),
-            startedAt, endsAt: new Date(startedAt.getTime() + minutes * 60 * 1000)
+            ...fields, userId: user.id, questions: ids.map(problemId => ({ problemId })), startedAt, endsAt: new Date(startedAt.getTime() + fields.minutes * 60 * 1000)
         });
         if(!assessment) throw new ConflictError('Your last test is still running');
-        return this.#describe(assessment);
+        return assessment;
+    }
+
+    /** By their id, with the score of those that are over. */
+    async getResults(user, ids) {
+        await this.#markAll(user.id);
+        return new Map((await this.assessmentRepository.getMany(user.id, ids)).map(assessment => {
+            const { id, isRunning, questionCount, score } = toSummary(assessment);
+            return [id, { id, isRunning, questionCount, score }];
+        }));
     }
 
     /** Which one is running, if any. */
@@ -103,9 +132,9 @@ class AssessmentService {
 const isRunning = ({ isOpen, endsAt }) => isOpen && endsAt > new Date();
 
 function toSummary(assessment) {
-    const { _id, minutes, marking, tag, difficulty, listTitle, startedAt, endsAt, questions, score } = assessment;
+    const { _id, minutes, marking, tag, difficulty, listTitle, loopRunId, startedAt, endsAt, questions, score } = assessment;
     return {
-        id: String(_id), minutes, marking, tag, difficulty, listTitle, startedAt: startedAt.toISOString(), endsAt: endsAt.toISOString(),
+        id: String(_id), minutes, marking, tag, difficulty, listTitle, loopRunId, startedAt: startedAt.toISOString(), endsAt: endsAt.toISOString(),
         isRunning: isRunning(assessment), questionCount: questions.length, score
     };
 }

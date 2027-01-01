@@ -8,7 +8,9 @@ const assessmentSchema = new mongoose.Schema({
     marking: { _id: false, right: { type: Number, required: true }, wrong: { type: Number, required: true } },
     tag: String,
     difficulty: { type: String, enum: DIFFICULTIES },
+    // Of the study plan, or of the round of a loop
     listTitle: String,
+    loopRunId: String,
     questions: [{
         _id: false,
         problemId: { type: String, required: true }, answer: mongoose.Schema.Types.Mixed, isFlagged: { type: Boolean, default: false },

@@ -1,6 +1,6 @@
 # CodeDex submission service
 
-Accepts submissions, sends them to the evaluator through `SubmissionQueue`, and saves the verdicts that come back through `EvaluationQueue`. It also runs the contests, practice interviews and timed tests, and saves the answers to questions. [codedex-infra](https://github.com/vdroid1331/codedex-infra) explains how to run it with the other services.
+Accepts submissions, sends them to the evaluator through `SubmissionQueue`, and saves the verdicts that come back through `EvaluationQueue`. It also runs the contests, practice interviews, timed tests and loops, and saves the answers to questions. [codedex-infra](https://github.com/vdroid1331/codedex-infra) explains how to run it with the other services.
 
 All routes but `/health`, `/activity`, `/ratings`, and looking at contests and standings need an access token of the [auth service](https://github.com/vdroid1331/codedex-auth-service) in `Authorization: Bearer …`. It decides who the user is. Submissions and runs of others look as if they didn't exist, unless the user has `submission:read:any`.
 
@@ -74,7 +74,7 @@ Below `/api/v1`, and only for the user's own:
 | Route | What it does |
 |---|---|
 | `GET /interviews` | In pages, newest first |
-| `POST /interviews` | Starts one. Takes `kind` (`coding`, `sql` or `design`), `minutes`, `count`, and optionally `difficulty` and, with `premium:use`, `company` |
+| `POST /interviews` | Starts one. Takes `kind` (`coding`, `sql`, `design`, `talk` or `page`), `minutes`, `count`, and optionally `difficulty` and, with `premium:use`, `company` |
 | `GET /interviews/allowance` | How many more can be started, and which one is running |
 | `GET /interviews/:id` | One, with what was solved. Once it is over, also with a score |
 | `POST /interviews/:id/end` | Ends it early |
@@ -83,7 +83,27 @@ Below `/api/v1`, and only for the user's own:
 - **One at a time:** a unique index allows only one open interview per user, even if two requests come at once.
 - **Free** users can start 3 in 30 days. With premium, there is no limit.
 - **Score:** a solved problem gives 70 of 100 points, up to 20 more for speed, and 10 without a wrong try. For others, passed tests give up to 30. It is computed from the submissions and not stored.
+- **Pages** give 80 points for passing all tests, and up to 20 more for speed. Questions of the kind `talk` have no score.
 - **System design** has one question and no score. The answer that is sent with the `interviewId` ends the interview, and the first one counts.
+
+## Loops
+
+All rounds of an interview. The problem service has the rounds of each loop, and here is how far a user is. Below `/api/v1`, and only for the user's own:
+
+| Route | What it does |
+|---|---|
+| `GET /loop-runs` | In pages, newest first |
+| `POST /loop-runs` | Starts one. Takes the `slug` of the loop. Loops of a company need `premium:use` |
+| `GET /loop-runs/allowance` | How many more can be started, and which one is open |
+| `GET /loop-runs/:id` | One, with the state of each round, and the report once it is over |
+| `POST /loop-runs/:id/rounds/:index/start`, `.../skip` | The next round. The first has the index 0 |
+| `POST /loop-runs/:id/end` | Ends it early |
+
+- **A round is a timed test, an interview or both,** started with the same clock. The run only keeps their ids, so results are never saved twice.
+- **Rounds come in order,** on any day. Only the clock inside a round runs.
+- **One at a time:** a unique index allows only one open loop per user.
+- **Free** users can start one in 30 days. Its interviews don't count against the 3 free ones.
+- **Design and talks** have no score, and a wrong answer costs nothing in the tests of a loop.
 
 ## Answers and timed tests
 
@@ -92,7 +112,7 @@ Questions with options, a number or a text need no judge. Below `/api/v1`, and o
 | Route | What it does |
 |---|---|
 | `GET /attempts` | The answers, in pages, newest first. `problemId` narrows them |
-| `POST /attempts` | Takes `problemId`, `answer`, the `day` of the question, if it has one, and the `interviewId` for a design in an interview, and says whether it is right. A right one comes with the explanation, a written one with the model answer. For a page, the answer says which tests passed in the browser, and brings no coins |
+| `POST /attempts` | Takes `problemId`, `answer`, the `day` of the question, if it has one, and the `interviewId` in an interview, and says whether it is right. A right one comes with the explanation, a written one with the model answer. For a page, the answer says which tests passed in the browser, and brings no coins |
 | `GET /attempts/:id` | One answer |
 | `POST /attempts/:id/reveal` | Shows what is right after a wrong answer |
 | `PUT /attempts/:id/checklist` | What the user ticked for a written answer |
