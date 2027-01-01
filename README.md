@@ -62,7 +62,7 @@ With `contest:manage`, below `/api/v1/admin`:
 - **Points:** more win. With the same points, the smaller penalty is ahead: the time of the last solved problem, and some minutes for each wrong try on a solved one.
 - **Standings** are a Redis sorted set for paging and ranks. MongoDB has the results of each participant, so the set can always be made again.
 - **Freeze:** in the last minutes there is a second set without new results. Everyone still sees their own. The ranking of a submission is refused until the end too, because it would tell how many others solved the problem.
-- **The end:** `ContestQueue` looks every 5 seconds for contests that are over. Once everything is judged, it publishes the reserved problems and compares the solutions.
+- **The end:** `ContestQueue` looks every 5 seconds for contests that are over. Once everything is judged, it publishes the reserved problems, which then get their numbers, and compares the solutions.
 - **Matches** are found with winnowing, like in MOSS, on code without names, texts, numbers and comments. Code that many share, and starter code, doesn't count. The program only suggests: a person looks at both solutions and decides.
 - **Notifications:** participants are told 15 minutes before the start, and about announcements, being disqualified and their new rating. They go to the auth service through `NotificationQueue`.
 - **Ratings** start at 1500 and change like on Codeforces. The changes of a contest are saved before they are applied, so a crash in between can't apply them twice.
